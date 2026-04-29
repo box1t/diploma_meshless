@@ -5,6 +5,35 @@ from mpl_toolkits.mplot3d import Axes3D
 from matplotlib.patches import Patch
 from natsort import natsorted
 
+import numpy as np
+import matplotlib.pyplot as plt
+
+def plot_randomized_cloud(x_coords, y_coords, u, jitter=0.3, title="Randomized cloud"):
+    X, Y = np.meshgrid(x_coords, y_coords)
+
+    hx = (x_coords[-1] - x_coords[0]) / (len(x_coords) - 1)
+    hy = (y_coords[-1] - y_coords[0]) / (len(y_coords) - 1)
+
+    # --- рандомный сдвиг ---
+    X_rand = X + (np.random.rand(*X.shape) - 0.5) * jitter * hx
+    Y_rand = Y + (np.random.rand(*Y.shape) - 0.5) * jitter * hy
+
+    plt.figure(figsize=(6, 5))
+    plt.scatter(
+        X_rand.flatten(),
+        Y_rand.flatten(),
+        c=u.flatten(),
+        cmap='viridis',
+        s=30
+    )
+
+    plt.colorbar(label='u(x,y)')
+    plt.title(title)
+    plt.xlabel('x')
+    plt.ylabel('y')
+    plt.grid(True)
+    plt.show()
+
 def visualise_convergence_all(paths: dict, title="Сходимость всех методов"):
 
     import os

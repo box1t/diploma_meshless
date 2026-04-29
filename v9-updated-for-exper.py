@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 try:
-    from visual import visualise_final, visualise_convergence_all
+    from visual import visualise_final, visualise_convergence_all, plot_randomized_cloud
 except ImportError:
     def visualise(path, title):
         print(f"Визуализация вызвана для {path} ({title}), но модуль visual не найден.")
@@ -349,7 +349,7 @@ class ELLIP_SOLVER(TaskConditions):
                         for i in range(self._nx + 1):
                             f.write(f"{self._y_coords[j]} {self._x_coords[i]} {u[j,i]} {true[j,i]}\n")
 
-        return cur_iter, end
+        return cur_iter, end, u
 
     def solve_mls(self, scheme_type=3, eps=1e-5, w=1.2, interpol=True, save_every=50):
 
@@ -433,7 +433,7 @@ class ELLIP_SOLVER(TaskConditions):
                         for i in range(self._nx + 1):
                             f.write(f"{self._y_coords[j]} {self._x_coords[i]} {u[j,i]} {true[j,i]}\n")
 
-        return cur_iter, end
+        return cur_iter, end, u
 
 if __name__ == "__main__":
     data_folder = "results"
@@ -460,55 +460,89 @@ if __name__ == "__main__":
 
     results = []
 
+    task_id = 7
+
     # =========================
     # Jacobi
     # =========================
     print("\n--- Jacobi (МПИ) ---")
 
-    solver_fd_j = ELLIP_SOLVER(10, paths["FD Jacobi"], x_steps_val, y_steps_val)
-    solver_mls_j = ELLIP_SOLVER(10, paths["MLS Jacobi"], x_steps_val, y_steps_val)
+    solver_fd_j = ELLIP_SOLVER(task_id, paths["FD Jacobi"], x_steps_val, y_steps_val)
+    solver_mls_j = ELLIP_SOLVER(task_id, paths["MLS Jacobi"], x_steps_val, y_steps_val)
 
-    iters, err = solver_fd_j.solve_fd(scheme_type=1)
-    print(f"FD (Jacobi): итерации={iters}, ошибка={err:.2e}")
-    results.append(("FD (Jacobi)", iters, err))
+    it_fd_j, err_fd_j, _ = solver_fd_j.solve_fd(scheme_type=1)
+    it_mls_j, err_mls_j, _ = solver_mls_j.solve_mls(scheme_type=1)
 
-    iters, err = solver_mls_j.solve_mls(scheme_type=1)
-    print(f"MLS (Jacobi): итерации={iters}, ошибка={err:.2e}")
-    results.append(("MLS (Jacobi)", iters, err))
+    print(f"FD (Jacobi): итерации={it_fd_j}, ошибка={err_fd_j:.2e}")
+    print(f"MLS (Jacobi): итерации={it_mls_j}, ошибка={err_mls_j:.2e}")
+
+    results.append(("FD (Jacobi)", it_fd_j, err_fd_j))
+    results.append(("MLS (Jacobi)", it_mls_j, err_mls_j))
 
     # =========================
     # Gauss-Seidel
     # =========================
     print("\n--- Gauss-Seidel ---")
 
-    solver_fd_gs = ELLIP_SOLVER(10, paths["FD GS"], x_steps_val, y_steps_val)
-    solver_mls_gs = ELLIP_SOLVER(10, paths["MLS GS"], x_steps_val, y_steps_val)
+    solver_fd_gs = ELLIP_SOLVER(task_id, paths["FD GS"], x_steps_val, y_steps_val)
+    solver_mls_gs = ELLIP_SOLVER(task_id, paths["MLS GS"], x_steps_val, y_steps_val)
 
-    iters, err = solver_fd_gs.solve_fd(scheme_type=2)
-    print(f"FD (GS): итерации={iters}, ошибка={err:.2e}")
-    results.append(("FD (GS)", iters, err))
+    it_fd_gs, err_fd_gs, _ = solver_fd_gs.solve_fd(scheme_type=2)
+    it_mls_gs, err_mls_gs, _ = solver_mls_gs.solve_mls(scheme_type=2)
 
-    iters, err = solver_mls_gs.solve_mls(scheme_type=2)
-    print(f"MLS (GS): итерации={iters}, ошибка={err:.2e}")
-    results.append(("MLS (GS)", iters, err))
+    print(f"FD (GS): итерации={it_fd_gs}, ошибка={err_fd_gs:.2e}")
+    print(f"MLS (GS): итерации={it_mls_gs}, ошибка={err_mls_gs:.2e}")
+
+    results.append(("FD (GS)", it_fd_gs, err_fd_gs))
+    results.append(("MLS (GS)", it_mls_gs, err_mls_gs))
 
     # =========================
     # SOR
     # =========================
     print(f"\n--- SOR (w={relaxation_param}) ---")
 
-    solver_fd_sor = ELLIP_SOLVER(10, paths["FD SOR"], x_steps_val, y_steps_val)
-    solver_mls_sor = ELLIP_SOLVER(10, paths["MLS SOR"], x_steps_val, y_steps_val)
+    solver_fd_sor = ELLIP_SOLVER(task_id, paths["FD SOR"], x_steps_val, y_steps_val)
+    solver_mls_sor = ELLIP_SOLVER(task_id, paths["MLS SOR"], x_steps_val, y_steps_val)
 
-    iters, err = solver_fd_sor.solve_fd(scheme_type=3, w=relaxation_param)
-    print(f"FD (SOR): итерации={iters}, ошибка={err:.2e}")
-    results.append(("FD (SOR)", iters, err))
+    it_fd_sor, err_fd_sor, u_fd = solver_fd_sor.solve_fd(scheme_type=3, w=relaxation_param)
+    it_mls_sor, err_mls_sor, u_mls = solver_mls_sor.solve_mls(scheme_type=3, w=relaxation_param)
 
-    iters, err = solver_mls_sor.solve_mls(scheme_type=3, w=relaxation_param)
-    print(f"MLS (SOR): итерации={iters}, ошибка={err:.2e}")
-    results.append(("MLS (SOR)", iters, err))
+    print(f"FD (SOR): итерации={it_fd_sor}, ошибка={err_fd_sor:.2e}")
+    print(f"MLS (SOR): итерации={it_mls_sor}, ошибка={err_mls_sor:.2e}")
 
+    results.append(("FD (SOR)", it_fd_sor, err_fd_sor))
+    results.append(("MLS (SOR)", it_mls_sor, err_mls_sor))
 
+    # =========================
+    # ТОЛЬКО ОШИБКИ 
+    # =========================
+    print("\n=== Error visualization ===")
+
+    X, Y = np.meshgrid(solver_fd_sor._x_coords, solver_fd_sor._y_coords)
+    true = solver_fd_sor.true_sol(X, Y)
+
+    fd_error = np.abs(u_fd - true)
+    mls_error = np.abs(u_mls - true)
+
+    plot_randomized_cloud(
+        solver_fd_sor._x_coords,
+        solver_fd_sor._y_coords,
+        fd_error,
+        jitter=0.8,
+        title="FD error"
+    )
+
+    plot_randomized_cloud(
+        solver_mls_sor._x_coords,
+        solver_mls_sor._y_coords,
+        mls_error,
+        jitter=0.8,
+        title="MLS error"
+    )
+
+    # =========================
+    # стандартные визуализации (оставим)
+    # =========================
     print("\n=== Финальная визуализация ===")
 
     methods = [
@@ -526,17 +560,10 @@ if __name__ == "__main__":
 
     print("\n=== Общая сходимость ===")
 
-    visualise_convergence_all({
-        "FD Jacobi": paths["FD Jacobi"],
-        "MLS Jacobi": paths["MLS Jacobi"],
-        "FD GS": paths["FD GS"],
-        "MLS GS": paths["MLS GS"],
-        "FD SOR": paths["FD SOR"],
-        "MLS SOR": paths["MLS SOR"],
-    })
+    visualise_convergence_all(paths)
 
     # =========================
-    # ТАБЛИЦА
+    # таблица
     # =========================
     print("\n" + "="*50)
     print("СРАВНИТЕЛЬНАЯ ТАБЛИЦА")
