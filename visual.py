@@ -8,31 +8,138 @@ from natsort import natsorted
 import numpy as np
 import matplotlib.pyplot as plt
 
-def plot_randomized_cloud(x_coords, y_coords, u, jitter=0.3, title="Randomized cloud"):
-    X, Y = np.meshgrid(x_coords, y_coords)
+def plot_final_figure(solver_fd, solver_mls, u_fd, u_mls, paths):
 
-    hx = (x_coords[-1] - x_coords[0]) / (len(x_coords) - 1)
-    hy = (y_coords[-1] - y_coords[0]) / (len(y_coords) - 1)
+    import matplotlib.pyplot as plt
+    from mpl_toolkits.mplot3d import Axes3D
 
-    # --- рандомный сдвиг ---
-    X_rand = X + (np.random.rand(*X.shape) - 0.5) * jitter * hx
-    Y_rand = Y + (np.random.rand(*Y.shape) - 0.5) * jitter * hy
+    fig = plt.figure(figsize=(18, 10))
+
+    # =========================
+    # FD / TRUE
+    # =========================
+    X, Y = np.meshgrid(solver_fd._x_coords, solver_fd._y_coords)
+    true_fd = solver_fd.true_sol(X, Y)
+
+    # =========================
+    # MLS TRUE
+    # =========================
+    pts = solver_mls.points
+    true_mls = np.array([
+        solver_mls.true_sol(x, y)
+        for x, y in pts
+    ])
+
+    # =========================
+    # 1. FD surface
+    # =========================
+    ax1 = fig.add_subplot(2, 3, 1, projection='3d')
+    ax1.plot_surface(X, Y, u_fd, cmap='Blues')
+    ax1.set_title("FD solution")
+
+    # =========================
+    # 2. MLS cloud (3D)
+    # =========================
+    ax2 = fig.add_subplot(2, 3, 2, projection='3d')
+    ax2.scatter(
+        pts[:, 0], pts[:, 1], u_mls,
+        c=u_mls,
+        cmap='plasma',
+        s=15
+    )
+    ax2.set_title("MLS solution (cloud)")
+
+    # =========================
+    # 3. TRUE surface
+    # =========================
+    ax3 = fig.add_subplot(2, 3, 3, projection='3d')
+    ax3.plot_surface(X, Y, true_fd, cmap='viridis')
+    ax3.set_title("True solution")
+
+    # =========================
+    # 4. Error FD
+    # =========================
+    err_fd = np.abs(u_fd - true_fd)
+
+    ax4 = fig.add_subplot(2, 3, 4)
+    im1 = ax4.imshow(err_fd, origin='lower', cmap='hot')
+    ax4.set_title("Error FD")
+    fig.colorbar(im1, ax=ax4)
+
+    # =========================
+    # 5. Error MLS (cloud)
+    # =========================
+    err_mls = np.abs(u_mls - true_mls)
+
+    ax5 = fig.add_subplot(2, 3, 5)
+    sc = ax5.scatter(
+        pts[:, 0], pts[:, 1],
+        c=err_mls,
+        cmap='hot',
+        s=20
+    )
+    ax5.set_title("Error MLS")
+    fig.colorbar(sc, ax=ax5)
+
+    # =========================
+    # 6. Convergence
+    # =========================
+    ax6 = fig.add_subplot(2, 3, 6)
+
+    fd_conv = np.loadtxt(os.path.join(paths["FD SOR"], "p.txt"))
+    mls_conv = np.loadtxt(os.path.join(paths["MLS SOR"], "p.txt"))
+
+    ax6.plot(fd_conv[:, 0], fd_conv[:, 1], label="FD")
+    ax6.plot(mls_conv[:, 0], mls_conv[:, 1], label="MLS")
+
+    ax6.set_yscale("log")
+    ax6.set_title("Convergence")
+    ax6.set_xlabel("Iteration")
+    ax6.set_ylabel("Error")
+    ax6.legend()
+    ax6.grid()
+
+    plt.tight_layout()
+    plt.show()
+
+def plot_randomized_cloud(x, y, z, jitter=0.0, title=""):
+
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    x = np.array(x)
+    y = np.array(y)
+    z = np.array(z)
+
+    # --- определяем тип данных ---
+    is_grid = (x.ndim == 1 and y.ndim == 1 and z.ndim == 2)
 
     plt.figure(figsize=(6, 5))
-    plt.scatter(
-        X_rand.flatten(),
-        Y_rand.flatten(),
-        c=u.flatten(),
-        cmap='viridis',
-        s=30
-    )
 
-    plt.colorbar(label='u(x,y)')
+    if is_grid:
+        # --- сетка (FD) ---
+        X, Y = np.meshgrid(x, y)
+
+        if jitter > 0:
+            X = X + jitter * (np.random.rand(*X.shape) - 0.5)
+            Y = Y + jitter * (np.random.rand(*Y.shape) - 0.5)
+
+        plt.scatter(X.flatten(), Y.flatten(), c=z.flatten(), s=10)
+
+    else:
+        # --- облако (MLS) ---
+        if jitter > 0:
+            x = x + jitter * (np.random.rand(len(x)) - 0.5)
+            y = y + jitter * (np.random.rand(len(y)) - 0.5)
+
+        plt.scatter(x, y, c=z, s=10)
+
+    plt.colorbar()
     plt.title(title)
-    plt.xlabel('x')
-    plt.ylabel('y')
-    plt.grid(True)
     plt.show()
+
+
+
 
 def visualise_convergence_all(paths: dict, title="Сходимость всех методов"):
 

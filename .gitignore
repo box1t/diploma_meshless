@@ -1,2 +1,7 @@
-results/
 __pycache__/
+results/
+results_mls/
+results_mls_v13/
+tmp/
+tmp_fd/
+tmp_mls/
