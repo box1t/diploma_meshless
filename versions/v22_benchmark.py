@@ -18,6 +18,7 @@ class TaskConditions:
         self.x_range, self.y_range = (0, 1), (0, 1)
         # Коэффициенты уравнения: d2u/dx2 + d2u/dy2 + a*du/dx + b*du/dy + k*u = 0
         self.a, self.b, self.k_coeff = 0, 0, 0
+        self.rhs = lambda x, y: 0.0
         self.setup_task()
 
     def setup_task(self):
@@ -83,7 +84,41 @@ class TaskConditions:
             self.left, self.right = lambda y: np.exp(-y)*np.cos(y), lambda y: 0
             self.bottom, self.top = lambda x: np.exp(-x)*np.cos(x), lambda x: 0
             self.true_sol = lambda x, y: np.exp(-x-y)*np.cos(x)*np.cos(y) #
+        elif self.task_id == 11:
 
+            # =========================
+            # КРУГ
+            # =========================
+
+            self.geometry = "circle"
+
+            self.center = (0.0, 0.0)
+            self.radius = 1.0
+
+            self.x_range = (-1.0, 1.0)
+            self.y_range = (-1.0, 1.0)
+
+            self.a = 0
+            self.b = 0
+            self.k_coeff = 0
+
+            # =========================
+            # аналитическое решение
+            # =========================
+            # u = x² + y²
+            # Δu = 4
+            #
+            # => Δu - 4 = 0
+            #
+            # поэтому в solver добавим rhs = 4
+            # =========================
+
+            self.rhs = lambda x, y: 4.0
+
+            self.true_sol = lambda x, y: x**2 + y**2
+
+            # Dirichlet на окружности
+            self.boundary_value = lambda x, y: x**2 + y**2
 # --- Класс аппроксимаций ---
 class Approximator:
     @staticmethod
@@ -249,61 +284,184 @@ class ELLIP_SOLVER(TaskConditions):
     
     def _generate_random_cloud(self, n_points, min_dist=None):
 
-        if min_dist is None:
-            area = (self.x_range[1] - self.x_range[0]) * (self.y_range[1] - self.y_range[0])
-            min_dist = math.sqrt(area / n_points) * 0.8
-
         points = []
-        attempts = 0
-        max_attempts = n_points * 50
 
-        # =========================
-        # ВНУТРЕННИЕ ТОЧКИ
-        # =========================
-        while len(points) < n_points and attempts < max_attempts:
-            attempts += 1
+        geometry = getattr(self, "geometry", "square")
 
-            x = np.random.uniform(self.x_range[0], self.x_range[1])
-            y = np.random.uniform(self.y_range[0], self.y_range[1])
+        # =========================================================
+        # КРУГЛАЯ ГЕОМЕТРИЯ
+        # =========================================================
+        if geometry == "circle":
 
-            good = True
-            for px, py in points:
-                if (x - px)**2 + (y - py)**2 < min_dist**2:
-                    good = False
-                    break
+            cx, cy = self.center
+            R = self.radius
 
-            if good:
+            # -----------------------------------------
+            # characteristic spacing
+            # -----------------------------------------
+            if min_dist is None:
+
+                area = np.pi * R * R
+
+                min_dist = math.sqrt(area / n_points) * 0.75
+
+            attempts = 0
+            max_attempts = n_points * 100
+
+            # =====================================================
+            # ВНУТРЕННИЕ ТОЧКИ
+            # =====================================================
+            while len(points) < n_points and attempts < max_attempts:
+
+                attempts += 1
+
+                # bounding box
+                x = np.random.uniform(cx - R, cx + R)
+                y = np.random.uniform(cy - R, cy + R)
+
+                # inside circle
+                if (x - cx)**2 + (y - cy)**2 > R**2:
+                    continue
+
+                good = True
+
+                for px, py in points:
+
+                    if (x - px)**2 + (y - py)**2 < min_dist**2:
+                        good = False
+                        break
+
+                if good:
+                    points.append((x, y))
+
+            # =====================================================
+            # ГРАНИЦА КРУГА
+            # =====================================================
+            n_boundary = max(50, int(0.2 * n_points))
+
+            angles = np.linspace(
+                0,
+                2 * np.pi,
+                n_boundary,
+                endpoint=False
+            )
+
+            for theta in angles:
+
+                x = cx + R * np.cos(theta)
+                y = cy + R * np.sin(theta)
+
                 points.append((x, y))
 
-        # =========================
-        # ГРАНИЦА
-        # =========================
-        n_edge = max(20, int(0.1 * n_points))
+        # =========================================================
+        # ПРЯМОУГОЛЬНАЯ ГЕОМЕТРИЯ (СТАРАЯ ВЕРСИЯ)
+        # =========================================================
+        else:
 
-        x_min, x_max = self.x_range
-        y_min, y_max = self.y_range
+            if min_dist is None:
 
-        xs = np.linspace(x_min, x_max, n_edge)
-        ys = np.linspace(y_min, y_max, n_edge)
+                area = (
+                    (self.x_range[1] - self.x_range[0]) *
+                    (self.y_range[1] - self.y_range[0])
+                )
 
-        for x in xs:
-            points.append((x, y_min))
-            points.append((x, y_max))
+                min_dist = math.sqrt(area / n_points) * 0.8
 
-        for y in ys:
-            points.append((x_min, y))
-            points.append((x_max, y))
+            attempts = 0
+            max_attempts = n_points * 50
 
-        # =========================
-        # УДАЛЕНИЕ ДУБЛИКАТОВ
-        # =========================
+            # =====================================================
+            # ВНУТРЕННИЕ ТОЧКИ
+            # =====================================================
+            while len(points) < n_points and attempts < max_attempts:
+
+                attempts += 1
+
+                x = np.random.uniform(
+                    self.x_range[0],
+                    self.x_range[1]
+                )
+
+                y = np.random.uniform(
+                    self.y_range[0],
+                    self.y_range[1]
+                )
+
+                good = True
+
+                for px, py in points:
+
+                    if (x - px)**2 + (y - py)**2 < min_dist**2:
+                        good = False
+                        break
+
+                if good:
+                    points.append((x, y))
+
+            # =====================================================
+            # ГРАНИЦА ПРЯМОУГОЛЬНИКА
+            # =====================================================
+            n_edge = max(20, int(0.1 * n_points))
+
+            x_min, x_max = self.x_range
+            y_min, y_max = self.y_range
+
+            xs = np.linspace(x_min, x_max, n_edge)
+            ys = np.linspace(y_min, y_max, n_edge)
+
+            for x in xs:
+
+                points.append((x, y_min))
+                points.append((x, y_max))
+
+            for y in ys:
+
+                points.append((x_min, y))
+                points.append((x_max, y))
+
+        # =========================================================
+        # POSTPROCESS
+        # =========================================================
+
         points = np.array(points)
 
-        # 🔥 ключевой фикс
+        # удаление дублей
         points = np.unique(points, axis=0)
+
+        # защита от NaN
+        mask = np.all(np.isfinite(points), axis=1)
+        points = points[mask]
 
         self.points = points
         self.n_points = len(points)
+
+        # =========================================================
+        # DIAGNOSTICS
+        # =========================================================
+        print("\n=== CLOUD GENERATED ===")
+        print("Geometry:", geometry)
+        print("Points:", self.n_points)
+
+        if self.n_points > 1:
+
+            dists = []
+
+            for i in range(self.n_points):
+                for j in range(i + 1, self.n_points):
+
+                    d = np.linalg.norm(
+                        self.points[i] - self.points[j]
+                    )
+
+                    dists.append(d)
+
+            dists = np.array(dists)
+
+            print("Min dist:", np.min(dists))
+            print("Mean dist:", np.mean(dists))
+            print("Max dist:", np.max(dists))
+
+
     def _check_cloud(self):
         dists = []
 
@@ -473,25 +631,40 @@ class ELLIP_SOLVER(TaskConditions):
                 'cond': cond
             }
 
-    def _detect_boundary(self, tol=1e-3):
+    def _detect_boundary(self, tol=1e-2):
+
         self.boundary = []
 
-        x_min, x_max = self.x_range
-        y_min, y_max = self.y_range
+        if getattr(self, "geometry", "square") == "circle":
 
-        for k, (x, y) in enumerate(self.points):
+            R = self.radius
+            cx, cy = self.center
 
-            if abs(x - x_min) < tol:
-                self.boundary.append(('left', k))
+            for k, (x, y) in enumerate(self.points):
 
-            elif abs(x - x_max) < tol:
-                self.boundary.append(('right', k))
+                r = np.sqrt((x-cx)**2 + (y-cy)**2)
 
-            elif abs(y - y_min) < tol:
-                self.boundary.append(('bottom', k))
+                if abs(r - R) < tol:
+                    self.boundary.append(("circle", k))
 
-            elif abs(y - y_max) < tol:
-                self.boundary.append(('top', k))
+        else:
+
+            x_min, x_max = self.x_range
+            y_min, y_max = self.y_range
+
+            for k, (x, y) in enumerate(self.points):
+
+                if abs(x - x_min) < tol:
+                    self.boundary.append(('left', k))
+
+                elif abs(x - x_max) < tol:
+                    self.boundary.append(('right', k))
+
+                elif abs(y - y_min) < tol:
+                    self.boundary.append(('bottom', k))
+
+                elif abs(y - y_max) < tol:
+                    self.boundary.append(('top', k))
 
     def _post_solution_dual(self, u_fd, u_mls, iter):
 
@@ -624,7 +797,9 @@ class ELLIP_SOLVER(TaskConditions):
         for side, k in self.boundary:
             x, y = self.points[k]
 
-            if side == 'left':
+            if side == "circle":
+                u[k] = self.boundary_value(x, y)
+            elif side == 'left':
                 u[k] = self.left(y)
             elif side == 'right':
                 u[k] = self.right(y)
@@ -695,7 +870,13 @@ class ELLIP_SOLVER(TaskConditions):
                 if abs(denom) < 1e-12:
                     denom = 1e-12
 
-                u_star = rhs_acc / denom
+
+                x0, y0 = self.points[k]
+
+                f_val = self.rhs(x0, y0)
+
+                u_star = (f_val - rhs_acc) / (-denom)
+                #u_star = rhs_acc / denom
 
                 if scheme_type == 3:  # SOR
                     u_new = (1 - w) * u_prev[k] + w * u_star
@@ -711,7 +892,9 @@ class ELLIP_SOLVER(TaskConditions):
             for side, k in self.boundary:
                 x, y = self.points[k]
 
-                if side == 'left':
+                if side == "circle":
+                    u[k] = self.boundary_value(x, y)
+                elif side == 'left':
                     u[k] = self.left(y)
                 elif side == 'right':
                     u[k] = self.right(y)
@@ -904,156 +1087,384 @@ class MLSVerifier:
     
 
 if __name__ == "__main__":
+
     import matplotlib.pyplot as plt
+    import time
 
     data_folder = "results"
-    DATA_PATH = os.path.join(os.path.split(os.path.realpath(__file__))[0], data_folder)
+
+    DATA_PATH = os.path.join(
+        os.path.split(os.path.realpath(__file__))[0],
+        data_folder
+    )
+
+    # =========================================================
+    # GLOBAL PARAMETERS
+    # =========================================================
 
     x_steps_val = 20
     y_steps_val = 20
+
     relaxation_param = 1.1
 
-    # =========================
-    # METHODS (🔥 ключевая структура)
-    # =========================
+    # =========================================================
+    # ONLY SOR BENCHMARK
+    # =========================================================
+
     methods = [
-        ("Jacobi", "Jacobi", 1),
-        ("Gauss-Seidel", "GS", 2),
         ("SOR", "SOR", 3),
     ]
 
-    # =========================
+    # =========================================================
     # PATHS
-    # =========================
+    # =========================================================
+
     paths = {}
+
     for _, key, _ in methods:
-        paths[f"FD {key}"] = os.path.join(DATA_PATH, f"fd_{key.lower()}")
-        paths[f"MLS {key}"] = os.path.join(DATA_PATH, f"mls_{key.lower()}")
+
+        paths[f"FD {key}"] = os.path.join(
+            DATA_PATH,
+            f"fd_{key.lower()}"
+        )
+
+        paths[f"MLS {key}"] = os.path.join(
+            DATA_PATH,
+            f"mls_{key.lower()}"
+        )
 
     for p in paths.values():
         os.makedirs(p, exist_ok=True)
 
-    # =========================
+    # =========================================================
     # STORAGE
-    # =========================
+    # =========================================================
+
     results = []
+
     solvers_fd = {}
     solvers_mls = {}
+
     solutions_fd = {}
     solutions_mls = {}
 
+    # =========================================================
+    # TASK 10 : RECTANGLE
+    # =========================================================
+
     task_id = 10
 
-    # =========================
-    # RUN ALL METHODS
-    # =========================
+    print("\n" + "="*70)
+    print(f"TASK {task_id} : RECTANGULAR DOMAIN")
+    print("="*70)
+
     for display_name, key, scheme in methods:
+
         print(f"\n--- {display_name} ---")
 
-        solver_fd = ELLIP_SOLVER(task_id, paths[f"FD {key}"], x_steps_val, y_steps_val)
-        solver_mls = ELLIP_SOLVER(task_id, paths[f"MLS {key}"], x_steps_val, y_steps_val)
+        # -----------------------------------------------------
+        # FD
+        # -----------------------------------------------------
 
-        if scheme == 3:
-            it_fd, err_fd, u_fd = solver_fd.solve_fd(scheme_type=3, w=relaxation_param)
-            it_mls, err_mls, u_mls = solver_mls.solve_mls(scheme_type=3, w=relaxation_param)
-        else:
-            it_fd, err_fd, u_fd = solver_fd.solve_fd(scheme_type=scheme)
-            it_mls, err_mls, u_mls = solver_mls.solve_mls(scheme_type=scheme)
+        solver_fd = ELLIP_SOLVER(
+            task_id,
+            paths[f"FD {key}"],
+            x_steps_val,
+            y_steps_val
+        )
 
-        print(f"FD:  итерации={it_fd}, ошибка={err_fd:.2e}")
-        print(f"MLS: итерации={it_mls}, ошибка={err_mls:.2e}")
+        start = time.perf_counter()
 
-        results += [
-            (f"FD ({display_name})", it_fd, err_fd),
-            (f"MLS ({display_name})", it_mls, err_mls)
-        ]
+        it_fd, err_fd, u_fd = solver_fd.solve_fd(
+            scheme_type=3,
+            w=relaxation_param
+        )
+
+        fd_time = time.perf_counter() - start
+
+        # -----------------------------------------------------
+        # MLS
+        # -----------------------------------------------------
+
+        solver_mls = ELLIP_SOLVER(
+            task_id,
+            paths[f"MLS {key}"],
+            x_steps_val,
+            y_steps_val
+        )
+
+        start = time.perf_counter()
+
+        it_mls, err_mls, u_mls = solver_mls.solve_mls(
+            scheme_type=3,
+            w=relaxation_param
+        )
+
+        mls_time = time.perf_counter() - start
+
+        # -----------------------------------------------------
+        # OUTPUT
+        # -----------------------------------------------------
+
+        print(
+            f"FD : iter={it_fd}, "
+            f"err={err_fd:.2e}, "
+            f"time={fd_time:.3f}s"
+        )
+
+        print(
+            f"MLS: iter={it_mls}, "
+            f"err={err_mls:.2e}, "
+            f"time={mls_time:.3f}s"
+        )
+
+        # -----------------------------------------------------
+        # RESULTS TABLE
+        # -----------------------------------------------------
+
+        results.append({
+            "task": task_id,
+            "method": "FD-SOR",
+            "geometry": "rectangle",
+            "nx": x_steps_val,
+            "ny": y_steps_val,
+            "points": (x_steps_val + 1)*(y_steps_val + 1),
+            "iterations": it_fd,
+            "error": err_fd,
+            "time": fd_time
+        })
+
+        results.append({
+            "task": task_id,
+            "method": "MLS-SOR",
+            "geometry": "rectangle",
+            "nx": "-",
+            "ny": "-",
+            "points": solver_mls.n_points,
+            "iterations": it_mls,
+            "error": err_mls,
+            "time": mls_time
+        })
+
+        # -----------------------------------------------------
+        # SAVE
+        # -----------------------------------------------------
 
         solvers_fd[display_name] = solver_fd
         solvers_mls[display_name] = solver_mls
+
         solutions_fd[display_name] = u_fd
         solutions_mls[display_name] = u_mls
 
-    # =========================
-    # БЕРЁМ SOR ДЛЯ ДЕТАЛЬНОЙ ВИЗУАЛИЗАЦИИ
-    # =========================
+    # =========================================================
+    # DETAILED VISUALIZATION
+    # =========================================================
+
     solver_fd_sor = solvers_fd["SOR"]
     solver_mls_sor = solvers_mls["SOR"]
+
     u_fd = solutions_fd["SOR"]
     u_mls = solutions_mls["SOR"]
 
-    # =========================
-    # MLS STRICT VERIFICATION
-    # =========================
+    # =========================================================
+    # MLS VERIFICATION
+    # =========================================================
+
     verifier = MLSVerifier(solver_mls_sor)
+
     verifier.run_all_tests(u_mls)
 
-    # =========================
-    # CLOUD DIAGNOSTICS
-    # =========================
-    print("\n=== Cloud diagnostics ===")
-    pts = solver_mls_sor.points
-    dists = np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=2)
+    # =========================================================
+    # FD ERROR
+    # =========================================================
 
-    print("Points:", len(pts))
-    print("Min dist:", np.min(dists[np.nonzero(dists)]))
-    print("Mean dist:", np.mean(dists))
-    print("Max dist:", np.max(dists))
+    X, Y = np.meshgrid(
+        solver_fd_sor._x_coords,
+        solver_fd_sor._y_coords
+    )
 
-    # =========================
-    # MLS DIAGNOSTICS
-    # =========================
-    print("\n=== MLS diagnostics ===")
-    print("NaNs in MLS:", np.isnan(u_mls).sum())
-    print("Max |u_mls|:", np.max(np.abs(u_mls)))
-
-    # =========================
-    # FD HEATMAP
-    # =========================
-    X, Y = np.meshgrid(solver_fd_sor._x_coords, solver_fd_sor._y_coords)
     true_fd = solver_fd_sor.true_sol(X, Y)
 
     plt.figure()
-    plt.title("FD error")
-    plt.imshow(np.abs(u_fd - true_fd), origin='lower')
+
+    plt.title(f"T{task_id} FD error")
+
+    plt.imshow(
+        np.abs(u_fd - true_fd),
+        origin='lower'
+    )
+
     plt.colorbar()
 
-    # =========================
-    # MLS CLOUD
-    # =========================
+    # =========================================================
+    # MLS SOLUTION
+    # =========================================================
+
+    pts = solver_mls_sor.points
+
     plt.figure()
-    plt.title("MLS solution (cloud)")
-    plt.scatter(pts[:, 0], pts[:, 1], c=u_mls, cmap='viridis', s=20)
+
+    plt.title(f"T{task_id} MLS solution")
+
+    plt.scatter(
+        pts[:, 0],
+        pts[:, 1],
+        c=u_mls,
+        cmap='viridis',
+        s=20
+    )
+
     plt.colorbar()
 
-    true_mls = np.array([solver_mls_sor.true_sol(x, y) for x, y in pts])
+    # =========================================================
+    # MLS INTERPOLATED ERROR
+    # =========================================================
 
-    plt.figure()
-    plt.title("MLS error (cloud)")
-    plt.scatter(pts[:, 0], pts[:, 1], c=np.abs(u_mls - true_mls), cmap='inferno', s=20)
-    plt.colorbar()
-
-    # =========================
-    # MLS → GRID
-    # =========================
     xg, yg, U_mls_grid = solver_mls_sor.mls_to_grid(u_mls)
 
     Xg, Yg = np.meshgrid(xg, yg)
+
     true_grid = solver_mls_sor.true_sol(Xg, Yg)
 
     plt.figure()
-    plt.title("MLS error (interpolated)")
-    plt.imshow(np.abs(U_mls_grid - true_grid), origin='lower')
+
+    plt.title(f"T{task_id} MLS interpolated error")
+
+    plt.imshow(
+        np.abs(U_mls_grid - true_grid),
+        origin='lower'
+    )
+
     plt.colorbar()
 
-    plt.show()
+    # =========================================================
+    # TASK 11 : CIRCLE
+    # =========================================================
 
-    # =========================
-    # 🔥 ГЛАВНЫЕ ФИГУРЫ (ВСЕ МЕТОДЫ)
-    # =========================
-    print("\n=== FINAL FIGURES (FD vs MLS) ===")
+    task11_results = {}
+
+    print("\n" + "="*70)
+    print("TASK 11 : MLS ON CIRCULAR DOMAIN")
+    print("="*70)
+
+    for display_name, key, scheme in methods:
+
+        print(f"\n--- {display_name} ---")
+
+        task11_path = os.path.join(
+            DATA_PATH,
+            f"task11_mls_{key.lower()}"
+        )
+
+        os.makedirs(task11_path, exist_ok=True)
+
+        solver_circle = ELLIP_SOLVER(
+            11,
+            task11_path,
+            x_steps_val,
+            y_steps_val
+        )
+
+        start = time.perf_counter()
+
+        it_mls, err_mls, u_mls = solver_circle.solve_mls(
+            scheme_type=3,
+            w=relaxation_param
+        )
+
+        mls_time = time.perf_counter() - start
+
+        print(
+            f"MLS: iter={it_mls}, "
+            f"err={err_mls:.2e}, "
+            f"time={mls_time:.3f}s"
+        )
+
+        # -----------------------------------------------------
+        # RESULTS
+        # -----------------------------------------------------
+
+        results.append({
+            "task": 11,
+            "method": "MLS-SOR",
+            "geometry": "circle",
+            "nx": "-",
+            "ny": "-",
+            "points": solver_circle.n_points,
+            "iterations": it_mls,
+            "error": err_mls,
+            "time": mls_time
+        })
+
+        task11_results[display_name] = (
+            solver_circle,
+            u_mls
+        )
+
+    # =========================================================
+    # TASK 11 VISUALIZATION
+    # =========================================================
+
+    print("\n=== TASK 11 VISUALIZATION ===")
+
+    for display_name in task11_results:
+
+        solver_circle, u_mls = task11_results[display_name]
+
+        pts = solver_circle.points
+
+        true_mls = np.array([
+            solver_circle.true_sol(x, y)
+            for x, y in pts
+        ])
+
+        # -----------------------------------------------------
+        # SOLUTION
+        # -----------------------------------------------------
+
+        plt.figure()
+
+        plt.title(f"T11 MLS solution")
+
+        plt.scatter(
+            pts[:, 0],
+            pts[:, 1],
+            c=u_mls,
+            cmap='viridis',
+            s=20
+        )
+
+        plt.colorbar()
+
+        plt.gca().set_aspect('equal')
+
+        # -----------------------------------------------------
+        # ERROR
+        # -----------------------------------------------------
+
+        plt.figure()
+
+        plt.title(f"T11 MLS error")
+
+        plt.scatter(
+            pts[:, 0],
+            pts[:, 1],
+            c=np.abs(u_mls - true_mls),
+            cmap='inferno',
+            s=20
+        )
+
+        plt.colorbar()
+
+        plt.gca().set_aspect('equal')
+
+    # =========================================================
+    # FINAL FIGURES
+    # =========================================================
+
+    print("\n=== FINAL FIGURES ===")
 
     for display_name, _, _ in methods:
-        print(f"\n--- {display_name} ---")
 
         plot_final_figure(
             solvers_fd[display_name],
@@ -1063,14 +1474,48 @@ if __name__ == "__main__":
             paths
         )
 
-    # =========================
-    # TABLE
-    # =========================
-    print("\n" + "="*50)
-    print("СРАВНИТЕЛЬНАЯ ТАБЛИЦА")
-    print("="*50)
-    print(f"{'Метод':20} | {'Итерации':10} | {'Ошибка'}")
-    print("-"*50)
+    # =========================================================
+    # NUMERICAL BENCHMARK TABLE
+    # =========================================================
 
-    for name, iters, err in results:
-        print(f"{name:20} | {iters:<10} | {err:.2e}")
+    print("\n" + "="*130)
+    print("NUMERICAL BENCHMARK")
+    print("="*130)
+
+    header = (
+        f"{'Task':<8}"
+        f"{'Method':<15}"
+        f"{'Geometry':<15}"
+        f"{'Nx':<8}"
+        f"{'Ny':<8}"
+        f"{'Points':<12}"
+        f"{'Iterations':<15}"
+        f"{'Error':<20}"
+        f"{'Time (s)':<15}"
+    )
+
+    print(header)
+
+    print("-"*130)
+
+    for r in results:
+
+        print(
+            f"{r['task']:<8}"
+            f"{r['method']:<15}"
+            f"{r['geometry']:<15}"
+            f"{str(r['nx']):<8}"
+            f"{str(r['ny']):<8}"
+            f"{r['points']:<12}"
+            f"{r['iterations']:<15}"
+            f"{r['error']:<20.3e}"
+            f"{r['time']:<15.4f}"
+        )
+
+    # =========================================================
+    # SHOW
+    # =========================================================
+
+    plt.tight_layout()
+
+    plt.show()
