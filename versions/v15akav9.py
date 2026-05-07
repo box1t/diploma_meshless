@@ -4,7 +4,7 @@ import math
 import numpy as np
 
 try:
-    from visual import visualise_final, visualise_convergence_all, plot_randomized_cloud
+    from utils.visual import visualise_final, visualise_convergence_all, plot_randomized_cloud
 except ImportError:
     def visualise(path, title):
         print(f"Визуализация вызвана для {path} ({title}), но модуль visual не найден.")

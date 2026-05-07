@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 try:
-    from visual import visualise
+    from utils.visual import visualise
 except ImportError:
     def visualise(path, title):
         print(f"Визуализация вызвана для {path} ({title}), но модуль visual не найден.")
