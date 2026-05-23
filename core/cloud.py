@@ -251,9 +251,9 @@ class PointCloud:
 
             dists = np.array(dists)
 
-            print("Min dist:", np.min(dists))
-            print("Mean dist:", np.mean(dists))
-            print("Max dist:", np.max(dists))
+            # print("Min dist:", np.min(dists))
+            # print("Mean dist:", np.mean(dists))
+            # print("Max dist:", np.max(dists))
 
 
     def _check_cloud(self):
@@ -268,6 +268,6 @@ class PointCloud:
 
         print("\n=== Cloud diagnostics ===")
         print("Points:", self.solver.n_points)
-        print("Min dist:", np.min(dists))
-        print("Mean dist:", np.mean(dists))
-        print("Max dist:", np.max(dists))
+        # print("Min dist:", np.min(dists))
+        # print("Mean dist:", np.mean(dists))
+        # print("Max dist:", np.max(dists))

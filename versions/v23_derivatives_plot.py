@@ -311,7 +311,7 @@ class ELLIP_SOLVER(TaskConditions):
 
         self._x_coords = np.linspace(self.x_range[0], self.x_range[1], self._nx + 1)
         self._y_coords = np.linspace(self.y_range[0], self.y_range[1], self._ny + 1)
-
+        self.support_radius = 6.0
         self._mls = {}   # (i,j) -> dict(neigh, alpha, beta, gamma)
 
     def _cleanup_dir(self):
@@ -465,7 +465,7 @@ class ELLIP_SOLVER(TaskConditions):
         if radius is None:
             # адаптивный радиус
             mean_h = np.mean(np.sort(dists)[1:10])
-            radius = 2.5 * mean_h
+            radius = self.support_radius * mean_h
 
         candidates = np.where(
             (dists > 1e-12) &
@@ -1107,7 +1107,7 @@ class ELLIP_SOLVER(TaskConditions):
         # --- строим MLS ---
         self._build_mls_operator(
             radius=None,
-            max_neighbors=20,
+            max_neighbors=35,
             min_angle_deg=20
         )
 
@@ -1253,8 +1253,6 @@ class ELLIP_SOLVER(TaskConditions):
 
         return xg, yg, U
 
-import numpy as np
-
 class MLSVerifier:
     def __init__(self, solver):
         self.solver = solver
@@ -1399,7 +1397,7 @@ if __name__ == "__main__":
     # GLOBAL PARAMETERS
     # =========================================================
 
-    task_id = 10
+    task_id = 7
 
     x_steps_val = 20
     y_steps_val = 20
@@ -1680,253 +1678,6 @@ if __name__ == "__main__":
 
     plt.gca().set_aspect('equal')
 
-    # =========================================================
-    # FD DERIVATIVES
-    # =========================================================
-
-    ux_fd, uy_fd = solver_fd.fd_first_derivatives(u_fd)
-
-    uxx_fd, uyy_fd = solver_fd.fd_second_derivatives(u_fd)
-
-    lapl_fd = solver_fd.fd_laplacian(u_fd)
-
-    # =========================================================
-    # MLS DERIVATIVES
-    # =========================================================
-
-    ux_mls, uy_mls = solver_mls.mls_first_derivatives(u_mls)
-
-    uxx_mls, uyy_mls = solver_mls.mls_second_derivatives(u_mls)
-
-    lapl_mls = solver_mls.mls_laplacian(u_mls)
-
-    # =========================================================
-    # COMPARISON LINE
-    # =========================================================
-
-    mid_j = solver_fd._ny // 2
-
-    y0 = solver_fd._y_coords[mid_j]
-
-    x_fd = solver_fd._x_coords
-
-    # =========================================================
-    # ANALYTICAL
-    # =========================================================
-
-    ux_true_line = np.array([
-        solver_fd.true_dx(x, y0)
-        for x in x_fd
-    ])
-
-    uxx_true_line = np.array([
-        solver_fd.true_dxx(x, y0)
-        for x in x_fd
-    ])
-
-    uyy_true_line = np.array([
-        solver_fd.true_dyy(x, y0)
-        for x in x_fd
-    ])
-
-    lapl_true_line = np.array([
-        solver_fd.true_lapl(x, y0)
-        for x in x_fd
-    ])
-
-    # =========================================================
-    # FD LINES
-    # =========================================================
-
-    ux_fd_line = ux_fd[mid_j,:]
-
-    uxx_fd_line = uxx_fd[mid_j,:]
-
-    uyy_fd_line = uyy_fd[mid_j,:]
-
-    lapl_fd_line = lapl_fd[mid_j,:]
-
-    # =========================================================
-    # MLS LINES
-    # =========================================================
-
-    mask = np.abs(pts[:,1] - y0) < 0.03
-
-    x_mls = pts[mask,0]
-
-    ux_mls_line = ux_mls[mask]
-
-    uxx_mls_line = uxx_mls[mask]
-
-    uyy_mls_line = uyy_mls[mask]
-
-    lapl_mls_line = lapl_mls[mask]
-
-    # sorting
-
-    order = np.argsort(x_mls)
-
-    x_mls = x_mls[order]
-
-    ux_mls_line = ux_mls_line[order]
-
-    uxx_mls_line = uxx_mls_line[order]
-
-    uyy_mls_line = uyy_mls_line[order]
-
-    lapl_mls_line = lapl_mls_line[order]
-
-    # =========================================================
-    # FIRST DERIVATIVE
-    # =========================================================
-
-    plt.figure(figsize=(10,6))
-
-    plt.plot(
-        x_fd,
-        ux_true_line,
-        linewidth=3,
-        label='Analytical'
-    )
-
-    plt.plot(
-        x_fd,
-        ux_fd_line,
-        '--',
-        linewidth=2,
-        label='FD'
-    )
-
-    plt.plot(
-        x_mls,
-        ux_mls_line,
-        'o-',
-        label='MLS'
-    )
-
-    plt.title("Comparison of first derivative du/dx")
-
-    plt.xlabel("x")
-
-    plt.ylabel("du/dx")
-
-    plt.grid(True)
-
-    plt.legend()
-
-    # =========================================================
-    # SECOND DERIVATIVE d²u/dx²
-    # =========================================================
-
-    plt.figure(figsize=(10,6))
-
-    plt.plot(
-        x_fd,
-        uxx_true_line,
-        linewidth=3,
-        label='Analytical'
-    )
-
-    plt.plot(
-        x_fd,
-        uxx_fd_line,
-        '--',
-        linewidth=2,
-        label='FD'
-    )
-
-    plt.plot(
-        x_mls,
-        uxx_mls_line,
-        'o-',
-        label='MLS'
-    )
-
-    plt.title("Comparison of second derivative d²u/dx²")
-
-    plt.xlabel("x")
-
-    plt.ylabel("d²u/dx²")
-
-    plt.grid(True)
-
-    plt.legend()
-
-    # =========================================================
-    # SECOND DERIVATIVE d²u/dy²
-    # =========================================================
-
-    plt.figure(figsize=(10,6))
-
-    plt.plot(
-        x_fd,
-        uyy_true_line,
-        linewidth=3,
-        label='Analytical'
-    )
-
-    plt.plot(
-        x_fd,
-        uyy_fd_line,
-        '--',
-        linewidth=2,
-        label='FD'
-    )
-
-    plt.plot(
-        x_mls,
-        uyy_mls_line,
-        'o-',
-        label='MLS'
-    )
-
-    plt.title("Comparison of second derivative d²u/dy²")
-
-    plt.xlabel("x")
-
-    plt.ylabel("d²u/dy²")
-
-    plt.grid(True)
-
-    plt.legend()
-
-    # =========================================================
-    # LAPLACIAN
-    # =========================================================
-
-    plt.figure(figsize=(10,6))
-
-    plt.plot(
-        x_fd,
-        lapl_true_line,
-        linewidth=3,
-        label='Analytical'
-    )
-
-    plt.plot(
-        x_fd,
-        lapl_fd_line,
-        '--',
-        linewidth=2,
-        label='FD'
-    )
-
-    plt.plot(
-        x_mls,
-        lapl_mls_line,
-        'o-',
-        label='MLS'
-    )
-
-    plt.title("Comparison of Laplacian")
-
-    plt.xlabel("x")
-
-    plt.ylabel("Δu")
-
-    plt.grid(True)
-
-    plt.legend()
 
     # =========================================================
     # BENCHMARK TABLE

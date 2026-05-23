@@ -1,5 +1,6 @@
 # core/ellip_solver.py
 import numpy as np
+import math
 import os
 from utils.tasks import TaskConditions
 from core.approximator import Approximator
@@ -18,12 +19,13 @@ class ELLIP_SOLVER:
         self._x_coords = np.linspace(self.task.x_range[0], self.task.x_range[1], self._nx + 1)
         self._y_coords = np.linspace(self.task.y_range[0], self.task.y_range[1], self._ny + 1)
 
-        self._meshfree = {}   # (i,j) -> dict(neigh, alpha, beta, gamma)
+        self._meshless = {}   # (i,j) -> dict(neigh, alpha, beta, gamma)
         self.result_handler = ResultHandler(self._path)
         self.cloud = PointCloud(self)
         self.boundary_detector = Approximator(self)
         
-    def meshfree_to_grid(self, u_meshfree, nx=None, ny=None, power=2):
+        
+    def meshless_to_grid(self, u_meshless, nx=None, ny=None, power=2):
 
         if nx is None:
             nx = self._nx
@@ -45,7 +47,7 @@ class ELLIP_SOLVER:
                 # защита от нуля
                 near = dist < 1e-12
                 if np.any(near):
-                    U[j, i] = u_meshfree[near][0]
+                    U[j, i] = u_meshless[near][0]
                     continue
 
                 w = 1.0 / (dist**power)
@@ -53,17 +55,17 @@ class ELLIP_SOLVER:
                 # нормировка
                 w /= np.sum(w)
 
-                U[j, i] = np.sum(w * u_meshfree)
+                U[j, i] = np.sum(w * u_meshless)
 
         return xg, yg, U
 
-    def _build_meshfree_operator(
+    def _build_meshless_operator(
         self,
         radius=None,
         max_neighbors=20,
         min_angle_deg=20
     ):
-        self._meshfree.clear()
+        self._meshless.clear()
 
         for k in range(self.n_points):
 
@@ -146,7 +148,7 @@ class ELLIP_SOLVER:
             P = np.array(P)
 
             # =====================================
-            # meshfree matrix
+            # meshless matrix
             # =====================================
             try:
 
@@ -193,7 +195,7 @@ class ELLIP_SOLVER:
             # =====================================
             # сохраняем
             # =====================================
-            self._meshfree[k] = {
+            self._meshless[k] = {
                 'neigh': neigh_idx,
 
                 'alpha': alpha,
@@ -283,151 +285,400 @@ class ELLIP_SOLVER:
 
         return cur_iter, end, u
 
-    def solve_meshfree(self, scheme_type=3, eps=1e-5, w=1.2, save_every=50):
+    def solve_meshless(
+        self,
+        scheme_type=3,
+        eps=1e-5,
+        w=1.2,
+        save_every=50,
+        generate_cloud=True
+    ):
 
-        # --- подготовка ---
+        # =====================================================
+        # PREPARE
+        # =====================================================
+
         self.result_handler.cleanup_dir()
 
+        pogr_path = os.path.join(
+            self._path,
+            "p.txt"
+        )
 
-        pogr_path = os.path.join(self._path, "p.txt")
         if os.path.exists(pogr_path):
             os.remove(pogr_path)
 
-        # --- создаём облако ---
-        self.cloud.generate_random_cloud(n_points=400)
+        # =====================================================
+        # GENERATE CLOUD
+        # =====================================================
 
-        # --- детект границы ---
+        if generate_cloud:
+
+            n_cloud = (
+                len(self._x_coords) *
+                len(self._y_coords)
+            )
+
+            self.cloud.generate_random_cloud(
+                n_points=n_cloud
+            )
+
+        # =====================================================
+        # BOUNDARY DETECTION
+        # =====================================================
+
         self.boundary_detector.detect_boundary()
 
-        # --- решение ---
+        # =====================================================
+        # INITIAL SOLUTION
+        # =====================================================
+
         u = np.zeros(self.n_points)
 
-        # --- применяем граничные условия ---
+        # =====================================================
+        # APPLY BOUNDARY CONDITIONS
+        # =====================================================
+
         for side, k in self.boundary:
+
             x, y = self.points[k]
 
             if side == "circle":
-                u[k] = self.task.boundary_value(x, y)
+
+                u[k] = self.task.boundary_value(
+                    x,
+                    y
+                )
+
             elif side == 'left':
+
                 u[k] = self.task.left(y)
+
             elif side == 'right':
+
                 u[k] = self.task.right(y)
+
             elif side == 'bottom':
+
                 u[k] = self.task.bottom(x)
+
             elif side == 'top':
+
                 u[k] = self.task.top(x)
 
-        # --- строим meshfree ---
-        self._build_meshfree_operator(
+        # =====================================================
+        # BUILD meshless OPERATOR
+        # =====================================================
+
+        self._build_meshless_operator(
             radius=None,
             max_neighbors=20,
             min_angle_deg=20
         )
 
         u_prev = u.copy()
-        valid_nodes = set(self._meshfree.keys())
+
+        valid_nodes = set(
+            self._meshless.keys()
+        )
+
+        # =====================================================
+        # VALIDATION
+        # =====================================================
+
+        if len(valid_nodes) == 0:
+
+            print(
+                "WARNING: no valid meshless nodes"
+            )
+
+            return 0, 1e9, u
+
+        # =====================================================
+        # ITERATION STORAGE
+        # =====================================================
 
         cur_iter = 0
+
         end = 1e9
 
-        # --- точное решение ---
-        true = np.array([self.task.true_sol(x, y) for x, y in self.points])
+        # =====================================================
+        # TRUE SOLUTION
+        # =====================================================
 
-        # --- определяем внутренние точки ---
-        boundary_indices = set(k for _, k in self.boundary)
-        interior = [k for k in range(self.n_points) if k not in boundary_indices]
-        interior = [k for k in interior if k in valid_nodes]
+        true = np.array([
+
+            self.task.true_sol(x, y)
+
+            for x, y in self.points
+        ])
+
+        # =====================================================
+        # INTERIOR NODES
+        # =====================================================
+
+        boundary_indices = set(
+            k for _, k in self.boundary
+        )
+
+        interior = [
+
+            k
+
+            for k in range(self.n_points)
+
+            if k not in boundary_indices
+        ]
+
+        interior = [
+
+            k
+
+            for k in interior
+
+            if k in valid_nodes
+        ]
+
+        # =====================================================
+        # MAIN ITERATIONS
+        # =====================================================
 
         while end > eps and cur_iter < 5000:
+
             cur_iter += 1
+
             max_diff = 0.0
+
+            # -------------------------------------------------
+            # INTERIOR UPDATE
+            # -------------------------------------------------
 
             for k in interior:
 
-                if k not in self._meshfree:
+                if k not in self._meshless:
                     continue
 
-                data = self._meshfree[k]
+                data = self._meshless[k]
 
                 sum_lapl = 0.0
+
                 rhs_acc = 0.0
 
-                for idx, ii in enumerate(data['neigh']):
+                # =============================================
+                # NEIGHBORS
+                # =============================================
 
-                    # схема (Jacobi / GS)
-                    if scheme_type > 1 and ii < k:
+                for idx, ii in enumerate(
+                    data['neigh']
+                ):
+
+                    # -----------------------------------------
+                    # Jacobi / GS / SOR
+                    # -----------------------------------------
+
+                    if (
+                        scheme_type > 1
+                        and ii < k
+                    ):
+
                         u_val = u[ii]
+
                     else:
+
                         u_val = u_prev[ii]
 
                     g = data['gamma'][idx]
 
+                    # -----------------------------------------
+                    # coefficient protection
+                    # -----------------------------------------
 
-                    # 🔥 защита коэффициента
-                    if not np.isfinite(g) or abs(g) > 1e6:
+                    if (
+                        not np.isfinite(g)
+                        or abs(g) > 1e6
+                    ):
                         continue
 
-                    # 🔥 защита значения
-                    if not np.isfinite(u_val) or abs(u_val) > 1e6:
+                    # -----------------------------------------
+                    # value protection
+                    # -----------------------------------------
+
+                    if (
+                        not np.isfinite(u_val)
+                        or abs(u_val) > 1e6
+                    ):
                         continue
 
                     sum_lapl += g
+
                     rhs_acc += g * u_val
 
+                # =============================================
+                # DENOMINATOR
+                # =============================================
 
-                denom = sum_lapl - self.task.k_coeff
+                denom = (
+                    sum_lapl -
+                    self.task.k_coeff
+                )
+
                 if abs(denom) < 1e-12:
+
                     denom = 1e-12
 
+                # =============================================
+                # RHS
+                # =============================================
 
                 x0, y0 = self.points[k]
 
-                f_val = self.task.rhs(x0, y0)
+                f_val = self.task.rhs(
+                    x0,
+                    y0
+                )
 
-                u_star = (f_val - rhs_acc) / (-denom)
-                #u_star = rhs_acc / denom
+                u_star = (
+                    (f_val - rhs_acc)
+                    /
+                    (-denom)
+                )
 
-                if scheme_type == 3:  # SOR
-                    u_new = (1 - w) * u_prev[k] + w * u_star
+                # =============================================
+                # RELAXATION
+                # =============================================
+
+                if scheme_type == 3:
+
+                    u_new = (
+                        (1 - w) * u_prev[k]
+                        +
+                        w * u_star
+                    )
+
                 else:
+
                     u_new = u_star
 
-                diff = abs(u_new - u_prev[k])
-                max_diff = max(max_diff, diff)
+                diff = abs(
+                    u_new - u_prev[k]
+                )
+
+                max_diff = max(
+                    max_diff,
+                    diff
+                )
 
                 u[k] = u_new
 
-            # --- снова применяем граничные условия ---
+            # =================================================
+            # REAPPLY BOUNDARY CONDITIONS
+            # =================================================
+
             for side, k in self.boundary:
+
                 x, y = self.points[k]
 
                 if side == "circle":
-                    u[k] = self.task.boundary_value(x, y)
+
+                    u[k] = self.task.boundary_value(
+                        x,
+                        y
+                    )
+
                 elif side == 'left':
+
                     u[k] = self.task.left(y)
+
                 elif side == 'right':
+
                     u[k] = self.task.right(y)
+
                 elif side == 'bottom':
+
                     u[k] = self.task.bottom(x)
+
                 elif side == 'top':
+
                     u[k] = self.task.top(x)
 
+            # =================================================
+            # UPDATE
+            # =================================================
+
             end = max_diff
+
             u_prev[:] = u
 
-            # --- ошибка ---
+            # =================================================
+            # TRUE ERROR
+            # =================================================
+
             valid_idx = list(valid_nodes)
-            pogr = np.max(np.abs(u[valid_idx] - true[valid_idx]))
+
+            if len(valid_idx) == 0:
+
+                print(
+                    "WARNING: empty valid_idx"
+                )
+
+                return cur_iter, 1e9, u
+
+            pogr = np.max(
+
+                np.abs(
+
+                    u[valid_idx]
+                    -
+                    true[valid_idx]
+                )
+            )
+
             with open(pogr_path, "a") as f:
-                f.write(f"{cur_iter} {pogr}\n")
 
-            # --- сохранение ---
-            if cur_iter % save_every == 0 or cur_iter == 1:
-                file_path = os.path.join(self._path, f"{cur_iter}.txt")
+                f.write(
+                    f"{cur_iter} {pogr}\n"
+                )
+
+            # =================================================
+            # SAVE SNAPSHOT
+            # =================================================
+
+            if (
+                cur_iter % save_every == 0
+                or cur_iter == 1
+            ):
+
+                file_path = os.path.join(
+                    self._path,
+                    f"{cur_iter}.txt"
+                )
+
                 with open(file_path, "w") as f:
-                    f.write(f"{cur_iter}\n")
-                    for k in range(self.n_points):
-                        x, y = self.points[k]
-                        f.write(f"{y} {x} {u[k]} {true[k]}\n")
 
-        return cur_iter, end, u
+                    f.write(f"{cur_iter}\n")
+
+                    for k in range(self.n_points):
+
+                        x, y = self.points[k]
+
+                        f.write(
+                            f"{y} {x} "
+                            f"{u[k]} "
+                            f"{true[k]}\n"
+                        )
+
+        # =====================================================
+        # FINAL ERROR
+        # =====================================================
+
+        final_error = np.max(
+
+            np.abs(
+
+                u[valid_idx]
+                -
+                true[valid_idx]
+            )
+        )
+
+        return cur_iter, final_error, u

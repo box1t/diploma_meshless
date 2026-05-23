@@ -1,10 +1,10 @@
 import numpy as np
 
-class meshfreeVerifier:
+class meshlessVerifier:
     def __init__(self, solver):
         self.solver = solver
         self.points = solver.points
-        self.meshfree = solver._meshfree
+        self.meshless = solver._meshless
 
     # =========================
     # PATCH TESTS
@@ -12,7 +12,7 @@ class meshfreeVerifier:
 
     def test_constant(self):
         errors = []
-        for k, data in self.meshfree.items():
+        for k, data in self.meshless.items():
             val = 0.0
             for idx, j in enumerate(data['neigh']):
                 val += data['gamma'][idx] * (1 - 1)
@@ -23,7 +23,7 @@ class meshfreeVerifier:
         err_x = []
         err_y = []
 
-        for k, data in self.meshfree.items():
+        for k, data in self.meshless.items():
             x0, y0 = self.points[k]
 
             val_x = 0.0
@@ -45,7 +45,7 @@ class meshfreeVerifier:
     def test_quadratic(self):
         errors = []
 
-        for k, data in self.meshfree.items():
+        for k, data in self.meshless.items():
             x0, y0 = self.points[k]
 
             val = 0.0
@@ -67,21 +67,21 @@ class meshfreeVerifier:
     # =========================
 
     def check_sum_gamma(self):
-        vals = [np.sum(data['gamma']) for data in self.meshfree.values()]
+        vals = [np.sum(data['gamma']) for data in self.meshless.values()]
         print("mean sum gamma:", np.mean(vals))
         print("max |sum gamma|:", np.max(np.abs(vals)))
 
     def check_symmetry(self):
         asym = []
 
-        for i, data in self.meshfree.items():
+        for i, data in self.meshless.items():
             for idx, j in enumerate(data['neigh']):
                 g_ij = data['gamma'][idx]
 
-                if j not in self.meshfree:
+                if j not in self.meshless:
                     continue
 
-                data_j = self.meshfree[j]
+                data_j = self.meshless[j]
 
                 if i in data_j['neigh']:
                     j_idx = list(data_j['neigh']).index(i)
@@ -100,7 +100,7 @@ class meshfreeVerifier:
 
     def check_energy(self, u):
         energy = 0.0
-        for k, data in self.meshfree.items():
+        for k, data in self.meshless.items():
             for idx, j in enumerate(data['neigh']):
                 g = data['gamma'][idx]
                 energy += u[k] * g * (u[j] - u[k])
@@ -111,7 +111,7 @@ class meshfreeVerifier:
     # =========================
 
     def run_all_tests(self, u=None):
-        print("\n=== meshfree STRICT VERIFICATION ===")
+        print("\n=== meshless STRICT VERIFICATION ===")
 
         print("\n--- Patch tests ---")
         self.test_constant()

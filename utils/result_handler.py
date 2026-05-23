@@ -35,7 +35,7 @@ class ResultHandler:
         pogr = self._pogr_step(u, cur_true)
         self._write_res(u, cur_true, iter, pogr)
 
-    def _post_solution_dual(self, u_fd, u_meshfree, iter):
+    def _post_solution_dual(self, u_fd, u_meshless, iter):
 
         ind_path = os.path.join(self._path, f"{iter}.txt")
 
@@ -54,22 +54,22 @@ class ResultHandler:
                             f"{u_fd[j,i]} {true_fd[j,i]}\n")
 
             # =========================
-            # meshfree (облако)
+            # meshless (облако)
             # =========================
-            true_meshfree = np.array([
+            true_meshless = np.array([
                 self.true_sol(x, y)
                 for x, y in self.points
             ])
 
             for k in range(self.n_points):
                 x, y = self.points[k]
-                f.write(f"meshfree {y} {x} {u_meshfree[k]} {true_meshfree[k]}\n")
+                f.write(f"meshless {y} {x} {u_meshless[k]} {true_meshless[k]}\n")
 
         # =========================
         # ошибки
         # =========================
         pogr_fd = np.max(np.abs(u_fd - true_fd))
-        pogr_meshfree = np.max(np.abs(u_meshfree - true_meshfree))
+        pogr_meshless = np.max(np.abs(u_meshless - true_meshless))
 
         with open(os.path.join(self._path, "p.txt"), "a") as f:
-            f.write(f"{iter} {pogr_fd} {pogr_meshfree}\n")
+            f.write(f"{iter} {pogr_fd} {pogr_meshless}\n")

@@ -11,9 +11,9 @@ def build_paths(data_path, methods):
             f"fd_{key.lower()}"
         )
 
-        paths[f"meshfree {key}"] = os.path.join(
+        paths[f"meshless {key}"] = os.path.join(
             data_path,
-            f"meshfree_{key.lower()}"
+            f"meshless_{key.lower()}"
         )
 
     for p in paths.values():

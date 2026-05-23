@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 
 
 
-def plot_final_figure(solver_fd, solver_meshfree, u_fd, u_meshfree, paths):
+def plot_final_figure(solver_fd, solver_meshless, u_fd, u_meshless, paths):
 
     import matplotlib.pyplot as plt
     from mpl_toolkits.mplot3d import Axes3D
@@ -24,11 +24,11 @@ def plot_final_figure(solver_fd, solver_meshfree, u_fd, u_meshfree, paths):
     true_fd = solver_fd.task.true_sol(X, Y)
 
     # =========================
-    # meshfree TRUE
+    # meshless TRUE
     # =========================
-    pts = solver_meshfree.points
-    true_meshfree = np.array([
-        solver_meshfree.task.true_sol(x, y)
+    pts = solver_meshless.points
+    true_meshless = np.array([
+        solver_meshless.task.true_sol(x, y)
         for x, y in pts
     ])
 
@@ -40,16 +40,16 @@ def plot_final_figure(solver_fd, solver_meshfree, u_fd, u_meshfree, paths):
     ax1.set_title("FD solution")
 
     # =========================
-    # 2. meshfree cloud (3D)
+    # 2. meshless cloud (3D)
     # =========================
     ax2 = fig.add_subplot(2, 3, 2, projection='3d')
     ax2.scatter(
-        pts[:, 0], pts[:, 1], u_meshfree,
-        c=u_meshfree,
+        pts[:, 0], pts[:, 1], u_meshless,
+        c=u_meshless,
         cmap='plasma',
         s=15
     )
-    ax2.set_title("meshfree solution (cloud)")
+    ax2.set_title("meshless solution (cloud)")
 
     # =========================
     # 3. TRUE surface
@@ -69,18 +69,18 @@ def plot_final_figure(solver_fd, solver_meshfree, u_fd, u_meshfree, paths):
     fig.colorbar(im1, ax=ax4)
 
     # =========================
-    # 5. Error meshfree (cloud)
+    # 5. Error meshless (cloud)
     # =========================
-    err_meshfree = np.abs(u_meshfree - true_meshfree)
+    err_meshless = np.abs(u_meshless - true_meshless)
 
     ax5 = fig.add_subplot(2, 3, 5)
     sc = ax5.scatter(
         pts[:, 0], pts[:, 1],
-        c=err_meshfree,
+        c=err_meshless,
         cmap='hot',
         s=20
     )
-    ax5.set_title("Error meshfree")
+    ax5.set_title("Error meshless")
     fig.colorbar(sc, ax=ax5)
 
     # =========================
@@ -89,10 +89,10 @@ def plot_final_figure(solver_fd, solver_meshfree, u_fd, u_meshfree, paths):
     ax6 = fig.add_subplot(2, 3, 6)
 
     fd_conv = np.loadtxt(os.path.join(paths["FD SOR"], "p.txt"))
-    meshfree_conv = np.loadtxt(os.path.join(paths["meshfree SOR"], "p.txt"))
+    meshless_conv = np.loadtxt(os.path.join(paths["meshless SOR"], "p.txt"))
 
     ax6.plot(fd_conv[:, 0], fd_conv[:, 1], label="FD")
-    ax6.plot(meshfree_conv[:, 0], meshfree_conv[:, 1], label="meshfree")
+    ax6.plot(meshless_conv[:, 0], meshless_conv[:, 1], label="meshless")
 
     ax6.set_yscale("log")
     ax6.set_title("Convergence")
@@ -129,7 +129,7 @@ def plot_randomized_cloud(x, y, z, jitter=0.0, title=""):
         plt.scatter(X.flatten(), Y.flatten(), c=z.flatten(), s=10)
 
     else:
-        # --- облако (meshfree) ---
+        # --- облако (meshless) ---
         if jitter > 0:
             x = x + jitter * (np.random.rand(len(x)) - 0.5)
             y = y + jitter * (np.random.rand(len(y)) - 0.5)
@@ -181,7 +181,7 @@ def visualise_convergence_all(paths: dict, title="Сходимость всех 
     plt.show()
 
 
-def visualise_final(fd_path: str, meshfree_path: str, title="Сравнение методов"):
+def visualise_final(fd_path: str, meshless_path: str, title="Сравнение методов"):
 
     import os
     import numpy as np
@@ -233,19 +233,19 @@ def visualise_final(fd_path: str, meshfree_path: str, title="Сравнение 
         return XX, YY, Z, Z_true
 
     fd_data = load_last_solution(fd_path)
-    meshfree_data = load_last_solution(meshfree_path)
+    meshless_data = load_last_solution(meshless_path)
 
-    if fd_data is None or meshfree_data is None:
+    if fd_data is None or meshless_data is None:
         return
 
     XX, YY, Z_fd, Z_true = fd_data
-    _, _, Z_meshfree, _ = meshfree_data
+    _, _, Z_meshless, _ = meshless_data
 
     # =========================
     # === ОШИБКИ ===
     # =========================
     err_fd = np.abs(Z_fd - Z_true)
-    err_meshfree = np.abs(Z_meshfree - Z_true)
+    err_meshless = np.abs(Z_meshless - Z_true)
 
     # =========================
     # === ГРАФИК СХОДИМОСТИ ===
@@ -263,7 +263,7 @@ def visualise_final(fd_path: str, meshfree_path: str, title="Сравнение 
         return x, y
 
     x_fd, y_fd = load_p(fd_path)
-    x_meshfree, y_meshfree = load_p(meshfree_path)
+    x_meshless, y_meshless = load_p(meshless_path)
 
     # =========================
     # === ПОСТРОЕНИЕ ===
@@ -275,10 +275,10 @@ def visualise_final(fd_path: str, meshfree_path: str, title="Сравнение 
     ax1.plot_surface(XX, YY, Z_fd, cmap='Blues')
     ax1.set_title("FD solution")
 
-    # --- meshfree ---
+    # --- meshless ---
     ax2 = fig.add_subplot(2, 3, 2, projection='3d')
-    ax2.plot_surface(XX, YY, Z_meshfree, cmap='plasma')
-    ax2.set_title("meshfree solution")
+    ax2.plot_surface(XX, YY, Z_meshless, cmap='plasma')
+    ax2.set_title("meshless solution")
 
     # --- TRUE ---
     ax3 = fig.add_subplot(2, 3, 3, projection='3d')
@@ -291,16 +291,16 @@ def visualise_final(fd_path: str, meshfree_path: str, title="Сравнение 
     ax4.set_title("Error FD")
     plt.colorbar(im1, ax=ax4)
 
-    # --- ERROR meshfree ---
+    # --- ERROR meshless ---
     ax5 = fig.add_subplot(2, 3, 5)
-    im2 = ax5.imshow(err_meshfree, cmap='hot', origin='lower')
-    ax5.set_title("Error meshfree")
+    im2 = ax5.imshow(err_meshless, cmap='hot', origin='lower')
+    ax5.set_title("Error meshless")
     plt.colorbar(im2, ax=ax5)
 
     # --- CONVERGENCE ---
     ax6 = fig.add_subplot(2, 3, 6)
     ax6.plot(x_fd, y_fd, label="FD", marker='o')
-    ax6.plot(x_meshfree, y_meshfree, label="meshfree", marker='x')
+    ax6.plot(x_meshless, y_meshless, label="meshless", marker='x')
     ax6.set_yscale("log")
     ax6.set_title("Convergence")
     ax6.set_xlabel("Iteration")
