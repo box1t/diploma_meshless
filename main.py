@@ -1,3 +1,5 @@
+import tkinter as tk
+from tkinter import ttk
 import matplotlib.pyplot as plt
 
 from config import *
@@ -14,224 +16,321 @@ from experiments.benchmark import (
 
 from experiments.visualizer import (
     visualize_rectangle_experiment,
-    visualize_circle_experiment,
     visualize_final_figures,
-    visualize_clouds_from_solver,
-    visualize_circle_clouds,
     visualize_circle_solution_comparison,
-    visualize_convergence,
-    visualize_cloud_convergence,
-    visualize_polar_convergence
+    visualize_all_convergence
 )
 
 from experiments.report import (
-    print_benchmark_table, 
+    print_benchmark_table,
     print_extended_benchmark
 )
 
 
-def main():
+class MeshlessGUI:
+
+    def __init__(self, root):
+
+        self.root = root
+
+        self.root.title(
+            "Meshless Solver GUI"
+        )
+
+        self.root.geometry("500x500")
+
+        # =================================================
+        # PATHS
+        # =================================================
+
+        self.paths = build_paths(
+            DATA_PATH,
+            METHODS
+        )
+
+        # =================================================
+        # DATA CACHE
+        # =================================================
+
+        self.rectangle_data = None
+        self.circle_data = None
+        self.convergence_data = None
+        self.cloud_conv = None
+        self.polar_conv = None
+
+        # =================================================
+        # TITLE
+        # =================================================
+
+        title = tk.Label(
+            root,
+            text="Meshless / FD Visualization",
+            font=("Arial", 16)
+        )
+
+        title.pack(pady=20)
+
+        # =================================================
+        # BUTTONS
+        # =================================================
+
+        self.create_button(
+            "Rectangle solution",
+            self.show_rectangle
+        )
+
+        self.create_button(
+            "Convergence plots",
+            self.show_convergence
+        )
+
+        self.create_button(
+            "Circle comparison",
+            self.show_circle
+        )
+
+        self.create_button(
+            "Final figures",
+            self.show_final_figures
+        )
+
+        self.create_button(
+            "Print report",
+            self.print_report
+        )
+
+        self.create_button(
+            "Close all plots",
+            self.close_plots
+        )
+
+        self.create_button(
+            "Exit",
+            root.destroy
+        )
 
     # =====================================================
-    # PATHS
+    # BUTTON FACTORY
     # =====================================================
 
-    paths = build_paths(
-        DATA_PATH,
-        METHODS
-    )
+    def create_button(self, text, command):
+
+        button = ttk.Button(
+            self.root,
+            text=text,
+            command=command
+        )
+
+        button.pack(
+            fill='x',
+            padx=40,
+            pady=10
+        )
 
     # =====================================================
-    # RECTANGLE EXPERIMENT
+    # RECTANGLE
     # =====================================================
 
-    rectangle_data = run_rectangle_experiment(
-        task_id=7,
-        methods=METHODS,
-        paths=paths,
-        x_steps=X_STEPS,
-        y_steps=Y_STEPS,
-        relaxation=RELAXATION
-    )
+    def load_rectangle(self):
+
+        if self.rectangle_data is None:
+
+            print("Loading rectangle experiment...")
+
+            self.rectangle_data = run_rectangle_experiment(
+                task_id=4,
+                methods=METHODS,
+                paths=self.paths,
+                x_steps=X_STEPS,
+                y_steps=Y_STEPS,
+                relaxation=RELAXATION
+            )
+
+    def show_rectangle(self):
+
+        self.load_rectangle()
+
+        visualize_rectangle_experiment(
+            self.rectangle_data
+        )
+
+        plt.show()
 
     # =====================================================
-    # RECTANGLE GRID COMPARISON
+    # CONVERGENCE
     # =====================================================
 
-    visualize_clouds_from_solver(
+    def load_convergence(self):
 
-        rectangle_data["solvers_fd"]["SOR"],
+        if self.convergence_data is None:
 
-        rectangle_data["solvers_meshless"]["SOR"]
-    )
+            print("Loading convergence data...")
 
-    # =====================================================
-    # RECTANGLE SOLUTION VISUALIZATION
-    # =====================================================
+            self.convergence_data = (
+                run_convergence_experiment(
+                    task_id=4,
+                    methods=METHODS,
+                    paths=self.paths,
+                    relaxation=RELAXATION
+                )
+            )
 
-    visualize_rectangle_experiment(
-        rectangle_data
-    )
+            self.cloud_conv = (
+                run_cloud_convergence_experiment(
+                    task_id=4,
+                    paths=self.paths,
+                    relaxation=RELAXATION
+                )
+            )
 
-    # =====================================================
-    # FD vs meshless CONVERGENCE
-    # =====================================================
+            self.polar_conv = (
+                run_polar_convergence_experiment(
+                    relaxation=RELAXATION
+                )
+            )
 
-    convergence_data = run_convergence_experiment(
-        task_id=7,
-        methods=METHODS,
-        paths=paths,
-        relaxation=RELAXATION
-    )
+    def show_convergence(self):
 
-    conv = convergence_data["SOR"]
+        self.load_convergence()
 
-    visualize_convergence(
+        conv = self.convergence_data["SOR"]
 
-        conv["point_counts"],
+        visualize_all_convergence(
 
-        conv["fd_errors"],
+            rect_point_counts=conv["point_counts"],
+            rect_fd_errors=conv["fd_errors"],
+            rect_meshless_errors=conv["meshless_errors"],
 
-        conv["meshless_errors"],
+            cloud_point_counts=self.cloud_conv["points"],
+            cloud_errors=self.cloud_conv["errors"],
 
-        title="Rectangle convergence"
-    )
+            polar_point_counts=self.polar_conv["points"],
+            polar_errors=self.polar_conv["errors"]
+        )
 
-    # =====================================================
-    # meshless CLOUD CONVERGENCE
-    # =====================================================
-
-    cloud_conv = run_cloud_convergence_experiment(
-        task_id=7,
-        paths=paths,
-        relaxation=RELAXATION
-    )
-
-    visualize_cloud_convergence(
-
-        cloud_conv["points"],
-
-        cloud_conv["errors"]
-    )
+        plt.show()
 
     # =====================================================
-    # POLAR FD CONVERGENCE
+    # CIRCLE
     # =====================================================
 
-    polar_conv = run_polar_convergence_experiment(
-        relaxation=RELAXATION
-    )
+    def load_circle(self):
 
-    visualize_polar_convergence(
+        if self.circle_data is None:
 
-        polar_conv["points"],
+            print("Loading circle experiment...")
 
-        polar_conv["errors"]
-    )
+            self.circle_data = run_circle_experiment(
+                methods=METHODS,
+                data_path=DATA_PATH,
+                x_steps=X_STEPS,
+                y_steps=Y_STEPS,
+                relaxation=RELAXATION
+            )
 
-    # =====================================================
-    # CIRCLE EXPERIMENT
-    # =====================================================
+    def show_circle(self):
 
-    circle_data = run_circle_experiment(
-        methods=METHODS,
-        data_path=DATA_PATH,
-        x_steps=X_STEPS,
-        y_steps=Y_STEPS,
-        relaxation=RELAXATION
-    )
+        self.load_circle()
 
-    # =====================================================
-    # CIRCLE SOLVERS
-    # =====================================================
+        solver_circle_fd = (
+            self.circle_data["solvers_fd"]["SOR"]
+        )
 
-    solver_circle_fd = (
-        circle_data["solvers_fd"]["SOR"]
-    )
+        u_circle_fd = (
+            self.circle_data["solutions_fd"]["SOR"]
+        )
 
-    u_circle_fd = (
-        circle_data["solutions_fd"]["SOR"]
-    )
+        solver_circle_meshless = (
+            self.circle_data["solvers_meshless"]["SOR"]
+        )
 
-    solver_circle_meshless = (
-        circle_data["solvers_meshless"]["SOR"]
-    )
+        u_circle_meshless = (
+            self.circle_data["solutions_meshless"]["SOR"]
+        )
 
-    u_circle_meshless = (
-        circle_data["solutions_meshless"]["SOR"]
-    )
+        visualize_circle_solution_comparison(
+            solver_circle_fd,
+            u_circle_fd,
+            solver_circle_meshless,
+            u_circle_meshless
+        )
 
-    # =====================================================
-    # CIRCLE GRID COMPARISON
-    # =====================================================
-
-    visualize_circle_clouds(
-        solver_circle_fd,
-        solver_circle_meshless
-    )
-
-    # =====================================================
-    # CIRCLE SOLUTION COMPARISON
-    # =====================================================
-
-    visualize_circle_solution_comparison(
-        solver_circle_fd,
-        u_circle_fd,
-        solver_circle_meshless,
-        u_circle_meshless
-    )
-
-    # =====================================================
-    # CIRCLE VISUALIZATION
-    # =====================================================
-
-    visualize_circle_experiment(
-        circle_data
-    )
+        plt.show()
 
     # =====================================================
     # FINAL FIGURES
     # =====================================================
 
-    visualize_final_figures(
-        rectangle_data,
-        paths,
-        METHODS
-    )
+    def show_final_figures(self):
+
+        self.load_rectangle()
+
+        visualize_final_figures(
+            self.rectangle_data,
+            self.paths,
+            METHODS
+        )
+
+        plt.show()
 
     # =====================================================
     # REPORT
     # =====================================================
 
-    all_results = (
+    def print_report(self):
 
-        rectangle_data["results"]
+        self.load_rectangle()
+        self.load_circle()
+        self.load_convergence()
 
-        +
+        all_results = (
 
-        circle_data["results"]
-    )
+            self.rectangle_data["results"]
 
-    print_benchmark_table(
-        all_results
-    )
-    print_extended_benchmark(
+            +
 
-    rectangle_data,
+            self.circle_data["results"]
+        )
 
-    circle_data,
+        print_benchmark_table(
+            all_results
+        )
 
-    convergence_data,
+        print_extended_benchmark(
 
-    cloud_conv,
+            self.rectangle_data,
 
-    polar_conv
-    )
+            self.circle_data,
+
+            self.convergence_data,
+
+            self.cloud_conv,
+
+            self.polar_conv
+        )
+
     # =====================================================
-    # SHOW
+    # CLOSE PLOTS
     # =====================================================
 
-    plt.show()
+    def close_plots(self):
+
+        plt.close('all')
+
+        print("All plots closed")
+
+
+# =========================================================
+# MAIN
+# =========================================================
+
+def main():
+
+    root = tk.Tk()
+
+    app = MeshlessGUI(root)
+
+    root.mainloop()
 
 
 if __name__ == "__main__":

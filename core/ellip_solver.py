@@ -59,7 +59,7 @@ class ELLIP_SOLVER:
 
         return xg, yg, U
 
-    def _build_meshless_operator(
+    def build_meshless_operator(
         self,
         radius=None,
         max_neighbors=20,
@@ -370,7 +370,7 @@ class ELLIP_SOLVER:
         # BUILD meshless OPERATOR
         # =====================================================
 
-        self._build_meshless_operator(
+        self.build_meshless_operator(
             radius=None,
             max_neighbors=20,
             min_angle_deg=20
