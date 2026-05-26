@@ -1,6 +1,5 @@
 # core/ellip_solver.py
 import numpy as np
-import math
 import os
 from utils.tasks import TaskConditions
 from core.approximator import Approximator
@@ -23,7 +22,6 @@ class ELLIP_SOLVER:
         self.result_handler = ResultHandler(self._path)
         self.cloud = PointCloud(self)
         self.boundary_detector = Approximator(self)
-        
         
     def meshless_to_grid(self, u_meshless, nx=None, ny=None, power=2):
 
@@ -59,7 +57,7 @@ class ELLIP_SOLVER:
 
         return xg, yg, U
 
-    def build_meshless_operator(
+    def _build_meshless_operator(
         self,
         radius=None,
         max_neighbors=20,
@@ -284,14 +282,15 @@ class ELLIP_SOLVER:
                             f.write(f"{self._y_coords[j]} {self._x_coords[i]} {u[j,i]} {true[j,i]}\n")
 
         return cur_iter, end, u
-
     def solve_meshless(
         self,
         scheme_type=3,
         eps=1e-5,
         w=1.2,
         save_every=50,
-        generate_cloud=True
+        generate_cloud=False,
+        n_points=400,
+        rebuild_operator=True
     ):
 
         # =====================================================
@@ -309,31 +308,52 @@ class ELLIP_SOLVER:
             os.remove(pogr_path)
 
         # =====================================================
-        # GENERATE CLOUD
+        # CLOUD GENERATION
         # =====================================================
 
-        if generate_cloud:
-
-            n_cloud = (
-                len(self._x_coords) *
-                len(self._y_coords)
-            )
+        if (
+            generate_cloud or
+            not hasattr(self, "points")
+        ):
 
             self.cloud.generate_random_cloud(
-                n_points=n_cloud
+                n_points=n_points
             )
 
         # =====================================================
         # BOUNDARY DETECTION
         # =====================================================
 
-        self.boundary_detector.detect_boundary()
+        if (
+            not hasattr(self, "boundary")
+            or len(self.boundary) == 0
+        ):
+
+            self.boundary_detector.detect_boundary()
 
         # =====================================================
-        # INITIAL SOLUTION
+        # BUILD OPERATOR
         # =====================================================
 
-        u = np.zeros(self.n_points)
+        if (
+            rebuild_operator or
+            len(self._meshless) == 0
+        ):
+
+            self._build_meshless_operator(
+                radius=None,
+                max_neighbors=20,
+                min_angle_deg=20
+            )
+
+        # =====================================================
+        # SOLUTION
+        # =====================================================
+
+        u = np.zeros(
+            self.n_points,
+            dtype=float
+        )
 
         # =====================================================
         # APPLY BOUNDARY CONDITIONS
@@ -366,56 +386,24 @@ class ELLIP_SOLVER:
 
                 u[k] = self.task.top(x)
 
-        # =====================================================
-        # BUILD meshless OPERATOR
-        # =====================================================
-
-        self.build_meshless_operator(
-            radius=None,
-            max_neighbors=20,
-            min_angle_deg=20
-        )
-
         u_prev = u.copy()
-
-        valid_nodes = set(
-            self._meshless.keys()
-        )
-
-        # =====================================================
-        # VALIDATION
-        # =====================================================
-
-        if len(valid_nodes) == 0:
-
-            print(
-                "WARNING: no valid meshless nodes"
-            )
-
-            return 0, 1e9, u
-
-        # =====================================================
-        # ITERATION STORAGE
-        # =====================================================
-
-        cur_iter = 0
-
-        end = 1e9
 
         # =====================================================
         # TRUE SOLUTION
         # =====================================================
 
         true = np.array([
-
             self.task.true_sol(x, y)
-
             for x, y in self.points
         ])
 
         # =====================================================
-        # INTERIOR NODES
+        # VALID / INTERIOR NODES
         # =====================================================
+
+        valid_nodes = set(
+            self._meshless.keys()
+        )
 
         boundary_indices = set(
             k for _, k in self.boundary
@@ -423,112 +411,98 @@ class ELLIP_SOLVER:
 
         interior = [
 
-            k
+            k for k in range(self.n_points)
 
-            for k in range(self.n_points)
-
-            if k not in boundary_indices
-        ]
-
-        interior = [
-
-            k
-
-            for k in interior
-
-            if k in valid_nodes
+            if (
+                k not in boundary_indices
+                and k in valid_nodes
+            )
         ]
 
         # =====================================================
-        # MAIN ITERATIONS
+        # ITERATIONS
         # =====================================================
 
-        while end > eps and cur_iter < 5000:
+        cur_iter = 0
+
+        end = 1e9
+
+        while (
+            end > eps
+            and cur_iter < 5000
+        ):
 
             cur_iter += 1
 
             max_diff = 0.0
 
-            # -------------------------------------------------
-            # INTERIOR UPDATE
-            # -------------------------------------------------
+            # =================================================
+            # INTERNAL NODES
+            # =================================================
 
             for k in interior:
 
-                if k not in self._meshless:
-                    continue
-
                 data = self._meshless[k]
 
-                sum_lapl = 0.0
+                neigh = data['neigh']
 
-                rhs_acc = 0.0
-
-                # =============================================
-                # NEIGHBORS
-                # =============================================
-
-                for idx, ii in enumerate(
-                    data['neigh']
-                ):
-
-                    # -----------------------------------------
-                    # Jacobi / GS / SOR
-                    # -----------------------------------------
-
-                    if (
-                        scheme_type > 1
-                        and ii < k
-                    ):
-
-                        u_val = u[ii]
-
-                    else:
-
-                        u_val = u_prev[ii]
-
-                    g = data['gamma'][idx]
-
-                    # -----------------------------------------
-                    # coefficient protection
-                    # -----------------------------------------
-
-                    if (
-                        not np.isfinite(g)
-                        or abs(g) > 1e6
-                    ):
-                        continue
-
-                    # -----------------------------------------
-                    # value protection
-                    # -----------------------------------------
-
-                    if (
-                        not np.isfinite(u_val)
-                        or abs(u_val) > 1e6
-                    ):
-                        continue
-
-                    sum_lapl += g
-
-                    rhs_acc += g * u_val
+                gamma = data['gamma']
 
                 # =============================================
-                # DENOMINATOR
+                # SCHEME VALUES
                 # =============================================
+
+                if scheme_type > 1:
+
+                    vals = np.where(
+                        neigh < k,
+                        u[neigh],
+                        u_prev[neigh]
+                    )
+
+                else:
+
+                    vals = u_prev[neigh]
+
+                # =============================================
+                # FILTER INVALID
+                # =============================================
+
+                mask = (
+                    np.isfinite(gamma)
+                    &
+                    np.isfinite(vals)
+                    &
+                    (np.abs(gamma) < 1e6)
+                    &
+                    (np.abs(vals) < 1e6)
+                )
+
+                if np.sum(mask) == 0:
+                    continue
+
+                g = gamma[mask]
+
+                vals = vals[mask]
+
+                # =============================================
+                # LAPLACIAN
+                # =============================================
+
+                sum_lapl = np.sum(g)
+
+                rhs_acc = np.sum(
+                    g * vals
+                )
 
                 denom = (
-                    sum_lapl -
-                    self.task.k_coeff
+                    sum_lapl
+                    - self.task.k_coeff
                 )
 
                 if abs(denom) < 1e-12:
 
                     denom = 1e-12
-
-                # =============================================
-                # RHS
-                # =============================================
 
                 x0, y0 = self.points[k]
 
@@ -538,10 +512,8 @@ class ELLIP_SOLVER:
                 )
 
                 u_star = (
-                    (f_val - rhs_acc)
-                    /
-                    (-denom)
-                )
+                    f_val - rhs_acc
+                ) / (-denom)
 
                 # =============================================
                 # RELAXATION
@@ -551,8 +523,7 @@ class ELLIP_SOLVER:
 
                     u_new = (
                         (1 - w) * u_prev[k]
-                        +
-                        w * u_star
+                        + w * u_star
                     )
 
                 else:
@@ -563,10 +534,9 @@ class ELLIP_SOLVER:
                     u_new - u_prev[k]
                 )
 
-                max_diff = max(
-                    max_diff,
-                    diff
-                )
+                if diff > max_diff:
+
+                    max_diff = diff
 
                 u[k] = u_new
 
@@ -601,35 +571,20 @@ class ELLIP_SOLVER:
 
                     u[k] = self.task.top(x)
 
-            # =================================================
-            # UPDATE
-            # =================================================
-
             end = max_diff
 
             u_prev[:] = u
 
             # =================================================
-            # TRUE ERROR
+            # ERROR
             # =================================================
 
             valid_idx = list(valid_nodes)
 
-            if len(valid_idx) == 0:
-
-                print(
-                    "WARNING: empty valid_idx"
-                )
-
-                return cur_iter, 1e9, u
-
             pogr = np.max(
-
                 np.abs(
-
                     u[valid_idx]
-                    -
-                    true[valid_idx]
+                    - true[valid_idx]
                 )
             )
 
@@ -640,7 +595,7 @@ class ELLIP_SOLVER:
                 )
 
             # =================================================
-            # SAVE SNAPSHOT
+            # SAVE
             # =================================================
 
             if (
@@ -655,7 +610,9 @@ class ELLIP_SOLVER:
 
                 with open(file_path, "w") as f:
 
-                    f.write(f"{cur_iter}\n")
+                    f.write(
+                        f"{cur_iter}\n"
+                    )
 
                     for k in range(self.n_points):
 
@@ -667,18 +624,211 @@ class ELLIP_SOLVER:
                             f"{true[k]}\n"
                         )
 
-        # =====================================================
-        # FINAL ERROR
-        # =====================================================
+        return cur_iter, end, u
+    
+    def solve_polar(
+        self,
+        radius=1.0,
+        nr=80,
+        ntheta=160,
+        eps=1e-6,
+        w=1.7,
+        save_every=50
+    ):
 
-        final_error = np.max(
+        # ============================================
+        # подготовка
+        # ============================================
 
-            np.abs(
+        self.result_handler.cleanup_dir()
 
-                u[valid_idx]
-                -
-                true[valid_idx]
-            )
-        )
+        pogr_path = os.path.join(self._path, "p.txt")
 
-        return cur_iter, final_error, u
+        if os.path.exists(pogr_path):
+            os.remove(pogr_path)
+
+        # ============================================
+        # сетка
+        # ============================================
+
+        dr = radius / nr
+        dtheta = 2*np.pi / ntheta
+
+        r = np.linspace(0, radius, nr + 1)
+        theta = np.linspace(0, 2*np.pi, ntheta, endpoint=False)
+
+        # ============================================
+        # решение
+        # ============================================
+
+        u = np.zeros((nr + 1, ntheta))
+        u_prev = np.zeros_like(u)
+
+        # ============================================
+        # точное решение
+        # ============================================
+
+        true = np.zeros_like(u)
+
+        for i in range(nr + 1):
+
+            ri = r[i]
+
+            for j in range(ntheta):
+
+                th = theta[j]
+
+                x = ri * np.cos(th)
+                y = ri * np.sin(th)
+
+                true[i, j] = self.task.true_sol(x, y)
+
+        # ============================================
+        # boundary condition
+        # ============================================
+
+        for j in range(ntheta):
+
+            th = theta[j]
+
+            x = radius * np.cos(th)
+            y = radius * np.sin(th)
+
+            u[nr, j] = self.task.boundary_value(x, y)
+
+        u_prev[:] = u
+
+        # ============================================
+        # iterations
+        # ============================================
+
+        cur_iter = 0
+        end = 1e9
+
+        while end > eps and cur_iter < 10000:
+
+            cur_iter += 1
+
+            max_diff = 0.0
+
+            for i in range(1, nr):
+
+                ri = r[i]
+
+                for j in range(ntheta):
+
+                    jm = (j - 1) % ntheta
+                    jp = (j + 1) % ntheta
+
+                    urr = (
+                        u_prev[i+1, j] +
+                        u[i-1, j]
+                    ) / dr**2
+
+                    ur = (
+                        u_prev[i+1, j] -
+                        u[i-1, j]
+                    ) / (2*dr)
+
+                    utt = (
+                        u_prev[i, jp] +
+                        u[i, jm]
+                    ) / (ri**2 * dtheta**2)
+
+                    denom = (
+                        2/dr**2 +
+                        2/(ri**2 * dtheta**2)
+                    )
+
+                    rhs = (
+                        urr +
+                        ur / ri +
+                        utt
+                    )
+
+                    u_star = rhs / denom
+
+                    u_new = (
+                        (1 - w) * u_prev[i, j] +
+                        w * u_star
+                    )
+
+                    diff = abs(u_new - u_prev[i, j])
+
+                    max_diff = max(
+                        max_diff,
+                        diff
+                    )
+
+                    u[i, j] = u_new
+
+            # ============================================
+            # центр
+            # ============================================
+
+            u[0, :] = np.mean(u[1, :])
+
+            # ============================================
+            # boundary
+            # ============================================
+
+            for j in range(ntheta):
+
+                th = theta[j]
+
+                x = radius * np.cos(th)
+                y = radius * np.sin(th)
+
+                u[nr, j] = self.task.boundary_value(x, y)
+
+            end = max_diff
+
+            u_prev[:] = u
+
+            # ============================================
+            # ошибка
+            # ============================================
+
+            pogr = np.max(np.abs(u - true))
+
+            with open(pogr_path, "a") as f:
+                f.write(f"{cur_iter} {pogr}\n")
+
+            # ============================================
+            # save
+            # ============================================
+
+            if cur_iter % save_every == 0 or cur_iter == 1:
+
+                file_path = os.path.join(
+                    self._path,
+                    f"{cur_iter}.txt"
+                )
+
+                with open(file_path, "w") as f:
+
+                    f.write(f"{cur_iter}\n")
+
+                    for i in range(nr + 1):
+
+                        ri = r[i]
+
+                        for j in range(ntheta):
+
+                            th = theta[j]
+
+                            x = ri * np.cos(th)
+                            y = ri * np.sin(th)
+
+                            f.write(
+                                f"{y} {x} {u[i,j]} {true[i,j]}\n"
+                            )
+
+        return {
+            "iterations": cur_iter,
+            "error": end,
+            "u": u,
+            "true": true,
+            "r": r,
+            "theta": theta
+        }

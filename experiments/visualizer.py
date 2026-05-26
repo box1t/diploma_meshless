@@ -186,260 +186,34 @@ def visualize_rectangle_experiment(experiment):
         pad=2.0
     )
 
-
-# def visualize_circle_experiment(circle_data):
-
-#     print("\n=== TASK 11 VISUALIZATION ===")
-
-#     task11_results = (
-#         circle_data["task11_results"]
-#     )
-
-#     for display_name in task11_results:
-
-#         solver_circle, u_meshless = (
-#             task11_results[display_name]
-#         )
-
-#         pts = solver_circle.points
-
-#         true_meshless = np.array([
-#             solver_circle.task.true_sol(x, y)
-#             for x, y in pts
-#         ])
-
-#         # ============================================
-#         # SOLUTION
-#         # ============================================
-
-#         plt.figure()
-
-#         plt.title("T11 meshless solution")
-
-#         plt.scatter(
-#             pts[:, 0],
-#             pts[:, 1],
-#             c=u_meshless,
-#             cmap='viridis',
-#             s=20
-#         )
-
-#         plt.colorbar()
-
-#         plt.gca().set_aspect('equal')
-
-#         # ============================================
-#         # ERROR
-#         # ============================================
-
-#         plt.figure()
-
-#         plt.title("T11 meshless error")
-
-#         plt.scatter(
-#             pts[:, 0],
-#             pts[:, 1],
-#             c=np.abs(
-#                 u_meshless - true_meshless
-#             ),
-#             cmap='inferno',
-#             s=20
-#         )
-
-#         plt.colorbar()
-
-#         plt.gca().set_aspect('equal')
-    
-
-def visualize_final_figures(
-    rectangle_data,
-    paths,
-    methods
-):
-
-    print("\n=== FINAL FIGURES ===")
-
-    for display_name, _, _ in methods:
-
-        plot_final_figure(
-            rectangle_data["solvers_fd"][display_name],
-
-            rectangle_data["solvers_meshless"][
-                display_name
-            ],
-
-            rectangle_data["solutions_fd"][
-                display_name
-            ],
-
-            rectangle_data["solutions_meshless"][
-                display_name
-            ],
-
-            paths
-        )
-        
-def visualize_clouds_from_solver(
-    solver_fd,
-    solver_meshless
-):
-
-    print("\n=== RECTANGLE CLOUD VISUALIZATION ===")
-
-    # =====================================================
-    # CARTESIAN FD GRID
-    # =====================================================
-
-    X, Y = np.meshgrid(
-        solver_fd._x_coords,
-        solver_fd._y_coords
-    )
-
-    # =====================================================
-    # meshless CLOUD
-    # =====================================================
-
-    pts = solver_meshless.points
-
-    # =====================================================
-    # FIGURE
-    # =====================================================
-
-    fig, axes = plt.subplots(
-        1,
-        2,
-        figsize=(12, 5)
-    )
-
-    # -----------------------------------------------------
-    # FD GRID
-    # -----------------------------------------------------
-
-    axes[0].scatter(
-        X.flatten(),
-        Y.flatten(),
-        s=12
-    )
-
-    axes[0].set_title(
-        f"Cartesian FD grid ({X.size} pts)"
-    )
-
-    axes[0].set_aspect('equal')
-
-    axes[0].grid(True)
-
-    # -----------------------------------------------------
-    # meshless CLOUD
-    # -----------------------------------------------------
-
-    axes[1].scatter(
-        pts[:, 0],
-        pts[:, 1],
-        s=12
-    )
-
-    axes[1].set_title(
-        f"meshless cloud ({len(pts)} pts)"
-    )
-
-    axes[1].set_aspect('equal')
-
-    axes[1].grid(True)
-
-    plt.tight_layout()
-
-
-def visualize_circle_clouds(
-    solver_circle_fd,
-    solver_circle_meshless
-):
-
-    print("\n=== CIRCLE CLOUD VISUALIZATION ===")
-
-    # =====================================================
-    # POLAR FD GRID
-    # =====================================================
-
-    X, Y = solver_circle_fd.get_cartesian_grid()
-
-    # =====================================================
-    # meshless CLOUD
-    # =====================================================
-
-    pts = solver_circle_meshless.points
-
-    # =====================================================
-    # FIGURE
-    # =====================================================
-
-    fig, axes = plt.subplots(
-        1,
-        2,
-        figsize=(12, 5)
-    )
-
-    # -----------------------------------------------------
-    # POLAR FD GRID
-    # -----------------------------------------------------
-
-    axes[0].scatter(
-        X.flatten(),
-        Y.flatten(),
-        s=10
-    )
-
-    axes[0].set_title(
-        f"Polar FD grid ({X.size} pts)"
-    )
-
-    axes[0].set_aspect('equal')
-
-    axes[0].grid(True)
-
-    # -----------------------------------------------------
-    # meshless CLOUD
-    # -----------------------------------------------------
-
-    axes[1].scatter(
-        pts[:, 0],
-        pts[:, 1],
-        s=10
-    )
-
-    axes[1].set_title(
-        f"meshless cloud ({len(pts)} pts)"
-    )
-
-    axes[1].set_aspect('equal')
-
-    axes[1].grid(True)
-
-    plt.tight_layout()
-
-
 def visualize_circle_solution_comparison(
+    task,
     solver_circle_fd,
     u_fd,
     solver_circle_meshless,
     u_meshless
 ):
 
-    print("\n=== CIRCLE SOLUTION COMPARISON ===")
+    # print("\n=== CIRCLE SOLUTION COMPARISON ===")
 
     # =====================================================
     # FD POLAR GRID
     # =====================================================
 
     r_vals = solver_circle_fd.r_coords
-    theta_vals = solver_circle_fd.theta_coords
+
+    theta_vals = (
+        solver_circle_fd.theta_coords
+    )
 
     R, Theta = np.meshgrid(
         r_vals,
-        theta_vals
+        theta_vals,
+        indexing='ij'
     )
 
     X = R * np.cos(Theta)
+
     Y = R * np.sin(Theta)
 
     # =====================================================
@@ -447,15 +221,15 @@ def visualize_circle_solution_comparison(
     # =====================================================
 
     true_fd = np.array([
-        solver_circle_meshless.task.true_sol(x, y)
+        task.true_sol(x, y)
         for x, y in zip(
             X.flatten(),
             Y.flatten()
         )
-    ])
+    ]).reshape(u_fd.shape)
 
     fd_error = np.abs(
-        u_fd.flatten() - true_fd
+        u_fd - true_fd
     )
 
     # =====================================================
@@ -465,16 +239,35 @@ def visualize_circle_solution_comparison(
     pts = solver_circle_meshless.points
 
     # =====================================================
-    # TRUE SOLUTION FOR MESHLESS
+    # TRUE SOLUTION FOR meshless
     # =====================================================
 
     true_meshless = np.array([
-        solver_circle_meshless.task.true_sol(x, y)
+        task.true_sol(x, y)
         for x, y in pts
     ])
 
     meshless_error = np.abs(
         u_meshless - true_meshless
+    )
+
+    # =====================================================
+    # COMMON COLOR LIMITS
+    # =====================================================
+
+    sol_min = min(
+        np.min(u_fd),
+        np.min(u_meshless)
+    )
+
+    sol_max = max(
+        np.max(u_fd),
+        np.max(u_meshless)
+    )
+
+    err_max = max(
+        np.max(fd_error),
+        np.max(meshless_error)
     )
 
     # =====================================================
@@ -496,11 +289,13 @@ def visualize_circle_solution_comparison(
         Y.flatten(),
         c=u_fd.flatten(),
         cmap='viridis',
-        s=20
+        s=20,
+        vmin=sol_min,
+        vmax=sol_max
     )
 
     axes[0, 0].set_title(
-        "FD solution (polar grid)",
+        "Polar FD solution",
         pad=15
     )
 
@@ -520,13 +315,15 @@ def visualize_circle_solution_comparison(
     fd_err_plot = axes[0, 1].scatter(
         X.flatten(),
         Y.flatten(),
-        c=fd_error,
+        c=fd_error.flatten(),
         cmap='inferno',
-        s=20
+        s=20,
+        vmin=0,
+        vmax=err_max
     )
 
     axes[0, 1].set_title(
-        "FD error (polar grid)",
+        "Polar FD error",
         pad=15
     )
 
@@ -548,11 +345,13 @@ def visualize_circle_solution_comparison(
         pts[:, 1],
         c=u_meshless,
         cmap='viridis',
-        s=20
+        s=20,
+        vmin=sol_min,
+        vmax=sol_max
     )
 
     axes[1, 0].set_title(
-        "meshless solution (circle area)",
+        "meshless solution",
         pad=15
     )
 
@@ -574,11 +373,13 @@ def visualize_circle_solution_comparison(
         pts[:, 1],
         c=meshless_error,
         cmap='inferno',
-        s=20
+        s=20,
+        vmin=0,
+        vmax=err_max
     )
 
     axes[1, 1].set_title(
-        "meshless error (circle area)",
+        "meshless error",
         pad=15
     )
 
@@ -603,119 +404,127 @@ def visualize_circle_solution_comparison(
     plt.tight_layout(
         pad=2.0
     )
+def visualize_circle_experiment(circle_data):
 
-def generate_polar_grid(
-    radius,
-    nr=25,
-    ntheta=60
+    # print("\n=== TASK 11 VISUALIZATION ===")
+
+    task11_results = (
+        circle_data["task11_results"]
+    )
+
+    polar_data = task11_results["polar"]
+
+    solver_fd = polar_data["solver"]
+
+    u_fd = polar_data["u"]
+
+    task = polar_data["task"]
+
+    # =====================================================
+    # FIRST meshless
+    # =====================================================
+
+    mesh_key = None
+
+    for key in task11_results:
+
+        if "meshless" in key:
+
+            mesh_key = key
+
+            break
+
+    if mesh_key is None:
+
+        print("No meshless results found")
+
+        return
+
+    mesh_data = task11_results[mesh_key]
+
+    solver_meshless = (
+        mesh_data["solver"]
+    )
+
+    u_meshless = (
+        mesh_data["u"]
+    )
+
+    visualize_circle_solution_comparison(
+        task,
+        solver_fd,
+        u_fd,
+        solver_meshless,
+        u_meshless
+    )
+    
+def visualize_final_figures(
+
+    rectangle_data,
+
+    convergence_data,
+
+    methods
 ):
 
-    rs = np.linspace(0, radius, nr)
+    print("\n=== FINAL FIGURES ===")
 
-    thetas = np.linspace(
-        0,
-        2 * np.pi,
-        ntheta,
-        endpoint=False
-    )
 
-    points = []
+    for display_name, _, _ in methods:
 
-    for r in rs:
-        for theta in thetas:
+        plot_final_figure(
 
-            x = r * np.cos(theta)
-            y = r * np.sin(theta)
+            rectangle_data["solvers_fd"][
+                display_name
+            ],
 
-            points.append((x, y))
+            rectangle_data["solvers_meshless"][
+                display_name
+            ],
 
-    return np.array(points)
+            rectangle_data["solutions_fd"][
+                display_name
+            ],
 
-def visualize_circle_clouds(
-    solver_circle_fd,
-    solver_circle_meshless
-):
+            rectangle_data["solutions_meshless"][
+                display_name
+            ],
 
-    print("\n=== CIRCLE CLOUD VISUALIZATION ===")
+            convergence_data["fd_points"],
+            
+            convergence_data["meshless_points"],
 
-    # =====================================================
-    # POLAR FD GRID
-    # =====================================================
+            convergence_data["fd_iterations"],
 
-    X, Y = solver_circle_fd.get_cartesian_grid()
-
-    # =====================================================
-    # meshless CLOUD
-    # =====================================================
-
-    pts = solver_circle_meshless.points
-
-    # =====================================================
-    # FIGURE
-    # =====================================================
-
-    fig, axes = plt.subplots(
-        1,
-        2,
-        figsize=(12, 5)
-    )
-
-    # -----------------------------------------------------
-    # POLAR FD GRID
-    # -----------------------------------------------------
-
-    axes[0].scatter(
-        X.flatten(),
-        Y.flatten(),
-        s=10
-    )
-
-    axes[0].set_title(
-        f"Polar FD grid ({X.size} pts)"
-    )
-
-    axes[0].set_aspect('equal')
-
-    axes[0].grid(True)
-
-    # -----------------------------------------------------
-    # meshless CLOUD
-    # -----------------------------------------------------
-
-    axes[1].scatter(
-        pts[:, 0],
-        pts[:, 1],
-        s=10
-    )
-
-    axes[1].set_title(
-        f"meshless cloud ({len(pts)} pts)"
-    )
-
-    axes[1].set_aspect('equal')
-
-    axes[1].grid(True)
-
-    plt.tight_layout()
+            convergence_data["meshless_iterations"]
+        )
 
 def visualize_convergence(
-    point_counts,
-    fd_errors,
-    meshless_errors,
+
+    convergence_data,
+
     title="Convergence"
 ):
 
-    plt.figure(figsize=(7, 5))
+    import matplotlib.pyplot as plt
+
+    plt.figure(figsize=(8, 6))
 
     # =====================================================
-    # FD
+    # FD / POLAR FD
     # =====================================================
 
     plt.loglog(
-        point_counts,
-        fd_errors,
+
+        convergence_data["fd_points"],
+
+        convergence_data["fd_errors"],
+
         marker='o',
-        label='FD'
+
+        linewidth=2,
+
+        label='FD / Polar FD'
     )
 
     # =====================================================
@@ -723,191 +532,445 @@ def visualize_convergence(
     # =====================================================
 
     plt.loglog(
-        point_counts,
-        meshless_errors,
+
+        convergence_data["meshless_points"],
+
+        convergence_data["meshless_errors"],
+
         marker='s',
-        label='meshless meshless'
+
+        linewidth=2,
+
+        label='meshless'
     )
 
     # =====================================================
     # STYLE
     # =====================================================
 
-    plt.xlabel("Number of points")
+    plt.xlabel(
+        "Number of points"
+    )
 
-    plt.ylabel("Error")
+    plt.ylabel(
+        "Error"
+    )
 
-    plt.title(title)
+    plt.title(
+        title
+    )
 
-    plt.grid(True, which='both')
+    plt.grid(
+        True,
+        which='both'
+    )
 
     plt.legend()
 
-def visualize_cloud_convergence(
-    point_counts,
-    errors
-):
-
-    plt.figure(figsize=(7, 5))
-
-    plt.loglog(
-        point_counts,
-        errors,
-        marker='o'
-    )
-
-    plt.xlabel("Cloud points")
-
-    plt.ylabel("Error")
-
-    plt.title("meshless cloud convergence")
-
-    plt.grid(True, which='both')
-
-def visualize_polar_convergence(
-    point_counts,
-    errors
-):
-
-    plt.figure(figsize=(7, 5))
-
-    plt.loglog(
-        point_counts,
-        errors,
-        marker='s'
-    )
-
-    plt.xlabel("Polar grid points")
-
-    plt.ylabel("Error")
-
-    plt.title("Polar FD convergence")
-
-    plt.grid(True, which='both')
-
+    plt.tight_layout()
 
 def visualize_all_convergence(
-    rect_point_counts,
-    rect_fd_errors,
-    rect_meshless_errors,
-    cloud_point_counts,
-    cloud_errors,
-    polar_point_counts,
-    polar_errors
+
+    task_id,
+
+    convergence_data
 ):
+
+    import matplotlib.pyplot as plt
+
+    is_circle = (
+        "polar_points" in convergence_data
+    )
 
     # =====================================================
     # FIGURE
     # =====================================================
 
-    fig, axes = plt.subplots(
-        1,
-        3,
-        figsize=(18, 5)
+    if is_circle:
+
+        fig, axes = plt.subplots(
+            1,
+            2,
+            figsize=(14, 5)
+        )
+
+    else:
+
+        fig, axes = plt.subplots(
+            1,
+            1,
+            figsize=(7, 5)
+        )
+
+        axes = [axes]
+
+    fig.suptitle(
+
+        f"Convergence analysis (task {task_id})",
+
+        fontsize=18
     )
 
     # =====================================================
-    # RECTANGLE CONVERGENCE
+    # meshless
     # =====================================================
 
-    axes[0].loglog(
-        rect_point_counts,
-        rect_fd_errors,
+    ax1 = axes[0]
+
+    ax1.loglog(
+
+        convergence_data["meshless_points"],
+
+        convergence_data["meshless_errors"],
+
         marker='o',
-        label='FD'
+
+        linewidth=2
     )
 
-    axes[0].loglog(
-        rect_point_counts,
-        rect_meshless_errors,
-        marker='s',
-        label='meshless'
+    ax1.set_title(
+        "meshless convergence"
     )
 
-    axes[0].set_xlabel(
-        "Number of points"
-    )
-
-    axes[0].set_ylabel(
-        "Error"
-    )
-
-    axes[0].set_title(
-        "Rectangle convergence",
-        pad=15
-    )
-
-    axes[0].grid(
-        True,
-        which='both'
-    )
-
-    axes[0].legend()
-
-    # =====================================================
-    # meshless CLOUD CONVERGENCE
-    # =====================================================
-
-    axes[1].loglog(
-        cloud_point_counts,
-        cloud_errors,
-        marker='o'
-    )
-
-    axes[1].set_xlabel(
+    ax1.set_xlabel(
         "Cloud points"
     )
 
-    axes[1].set_ylabel(
+    ax1.set_ylabel(
         "Error"
     )
 
-    axes[1].set_title(
-        "meshless cloud convergence",
-        pad=15
-    )
-
-    axes[1].grid(
+    ax1.grid(
         True,
         which='both'
     )
 
     # =====================================================
-    # POLAR FD CONVERGENCE
+    # POLAR
     # =====================================================
 
-    axes[2].loglog(
-        polar_point_counts,
-        polar_errors,
-        marker='s'
+    if is_circle:
+
+        ax2 = axes[1]
+
+        ax2.loglog(
+
+            convergence_data["polar_points"],
+
+            convergence_data["polar_errors"],
+
+            marker='s',
+
+            linewidth=2
+        )
+
+        ax2.set_title(
+            "Polar FD convergence"
+        )
+
+        ax2.set_xlabel(
+            "Polar grid points"
+        )
+
+        ax2.set_ylabel(
+            "Error"
+        )
+
+        ax2.grid(
+            True,
+            which='both'
+        )
+
+    plt.tight_layout()
+
+    plt.show()
+
+def visualize_iteration_comparison(
+
+    point_counts,
+
+    fd_iterations,
+
+    meshless_iterations,
+
+    task_id
+):
+
+    import matplotlib.pyplot as plt
+
+    plt.figure(figsize=(8, 6))
+
+    # =============================================
+    # FD
+    # =============================================
+
+    plt.plot(
+
+        point_counts,
+
+        fd_iterations,
+
+        '-o',
+
+        linewidth=2,
+
+        label='FD'
     )
 
-    axes[2].set_xlabel(
-        "Polar grid points"
+    # =============================================
+    # meshless
+    # =============================================
+
+    plt.plot(
+
+        point_counts,
+
+        meshless_iterations,
+
+        '-s',
+
+        linewidth=2,
+
+        label='meshless'
     )
 
-    axes[2].set_ylabel(
-        "Error"
+    # =============================================
+    # STYLE
+    # =============================================
+
+    plt.xlabel(
+        "Number of points"
     )
 
-    axes[2].set_title(
-        "Polar FD convergence",
-        pad=15
+    plt.ylabel(
+        "Iterations"
     )
 
-    axes[2].grid(
-        True,
-        which='both'
+    plt.title(
+        f"Iteration convergence comparison (task {task_id})"
+    )
+
+    plt.grid(True)
+
+    plt.legend()
+
+    plt.tight_layout()
+
+# def visualize_iteration_history(
+
+#     fd_path,
+
+#     meshless_path,
+
+#     title="SOR convergence"
+# ):
+
+#     import os
+#     import numpy as np
+#     import matplotlib.pyplot as plt
+
+#     # =============================================
+#     # LOAD
+#     # =============================================
+
+#     fd_history = np.loadtxt(
+#         os.path.join(fd_path, "p.txt")
+#     )
+
+#     meshless_history = np.loadtxt(
+#         os.path.join(meshless_path, "p.txt")
+#     )
+
+#     # =============================================
+#     # FIGURE
+#     # =============================================
+
+#     plt.figure(figsize=(8, 6))
+
+#     # =============================================
+#     # FD
+#     # =============================================
+
+#     plt.semilogy(
+
+#         fd_history[:, 0],
+
+#         fd_history[:, 1],
+
+#         linewidth=2,
+
+#         label='FD'
+#     )
+
+#     # =============================================
+#     # meshless
+#     # =============================================
+
+#     plt.semilogy(
+
+#         meshless_history[:, 0],
+
+#         meshless_history[:, 1],
+
+#         linewidth=2,
+
+#         label='meshless'
+#     )
+
+#     # =============================================
+#     # STYLE
+#     # =============================================
+
+#     plt.xlabel(
+#         "Iteration"
+#     )
+
+#     plt.ylabel(
+#         "Error"
+#     )
+
+#     plt.title(
+#         title
+#     )
+
+#     plt.grid(True)
+
+#     plt.legend()
+
+#     plt.tight_layout()
+
+
+def visualize_iteration_history(fd_history, meshless_history, title="SOR convergence history"):
+    import numpy as np
+    import matplotlib.pyplot as plt
+
+    fd_history = np.atleast_2d(fd_history)
+    meshless_history = np.atleast_2d(meshless_history)
+
+    plt.figure(figsize=(8, 6))
+
+    plt.semilogy(
+        fd_history[:, 0],
+        fd_history[:, 1],
+        '-o',
+        linewidth=2,
+        label='FD'
+    )
+
+    plt.semilogy(
+        meshless_history[:, 0],
+        meshless_history[:, 1],
+        '-s',
+        linewidth=2,
+        label='meshless'
+    )
+
+    plt.xlabel("Iteration")
+    plt.ylabel("Error")
+    plt.title(title)
+    plt.grid(True, which='both')
+    plt.legend()
+    plt.tight_layout()
+
+
+def visualize_two_convergences(
+
+    rectangle_convergence,
+
+    circle_convergence
+):
+
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(
+
+        1, 2,
+
+        figsize=(14, 5)
     )
 
     # =====================================================
-    # SPACING
+    # RECTANGLE
     # =====================================================
 
-    plt.subplots_adjust(
-        wspace=0.35
+    ax = axes[0]
+
+    ax.plot(
+
+        rectangle_convergence["fd_points"],
+
+        rectangle_convergence["fd_errors"],
+
+        '-o',
+
+        label="FD"
     )
 
-    plt.tight_layout(
-        pad=2.0
+    ax.plot(
+
+        rectangle_convergence["meshless_points"],
+
+        rectangle_convergence["meshless_errors"],
+
+        '-s',
+
+        label="meshless"
     )
+
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+
+    ax.set_title("Rectangle convergence")
+
+    ax.set_xlabel("Number of points")
+
+    ax.set_ylabel("Error")
+
+    ax.grid(True, which='both')
+
+    ax.legend()
+
+    # =====================================================
+    # CIRCLE
+    # =====================================================
+
+    ax = axes[1]
+
+    ax.plot(
+
+        circle_convergence["fd_points"],
+
+        circle_convergence["fd_errors"],
+
+        '-o',
+
+        label="FD / Polar FD"
+    )
+
+    ax.plot(
+
+        circle_convergence["meshless_points"],
+
+        circle_convergence["meshless_errors"],
+
+        '-s',
+
+        label="meshless"
+    )
+
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+
+    ax.set_title("Circle convergence")
+
+    ax.set_xlabel("Number of points")
+
+    ax.set_ylabel("Error")
+
+    ax.grid(True, which='both')
+
+    ax.legend()
+
+    # =====================================================
+
+    plt.tight_layout()

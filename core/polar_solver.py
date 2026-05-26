@@ -47,7 +47,6 @@ class PolarFDMSolver:
     # =========================================================
     # SOLVER
     # =========================================================
-
     def solve(
         self,
         rhs_func,
@@ -101,6 +100,35 @@ class PolarFDMSolver:
 
                 r = r_coords[i]
 
+                # =============================================
+                # CONSERVATIVE RADIAL COEFFICIENTS
+                # =============================================
+
+                rp = r + 0.5 * dr
+                rm = r - 0.5 * dr
+
+                Ar_p = rp / (r * dr * dr)
+                Ar_m = rm / (r * dr * dr)
+
+                # =============================================
+                # ANGULAR COEFFICIENT
+                # =============================================
+
+                Atheta = (
+                    1.0 /
+                    (r * r * dtheta * dtheta)
+                )
+
+                # =============================================
+                # DIAGONAL
+                # =============================================
+
+                denom = (
+                    Ar_p +
+                    Ar_m +
+                    2.0 * Atheta
+                )
+
                 for j in range(ntheta):
 
                     jm = (j - 1) % ntheta
@@ -114,26 +142,12 @@ class PolarFDMSolver:
                     f = rhs_func(x, y)
 
                     # =========================================
-                    # COEFFICIENTS
+                    # CONSERVATIVE POLAR UPDATE
                     # =========================================
 
-                    Ar = 1.0 / dr**2
-
-                    Br = 1.0 / (2 * r * dr)
-
-                    Atheta = (
-                        1.0 /
-                        (r**2 * dtheta**2)
-                    )
-
-                    denom = (
-                        2 * Ar +
-                        2 * Atheta
-                    )
-
                     u_new = (
-                        (Ar + Br) * u[i + 1, j] +
-                        (Ar - Br) * u[i - 1, j] +
+                        Ar_p * u[i + 1, j] +
+                        Ar_m * u[i - 1, j] +
                         Atheta * u[i, jp] +
                         Atheta * u[i, jm] -
                         f
@@ -144,21 +158,24 @@ class PolarFDMSolver:
                     # =========================================
 
                     updated = (
-                        (1 - omega) * u[i, j] +
+                        (1.0 - omega) * u[i, j] +
                         omega * u_new
                     )
 
-                    err = abs(updated - u[i, j])
+                    err = abs(
+                        updated - u[i, j]
+                    )
 
-                    max_err = max(max_err, err)
+                    if err > max_err:
+                        max_err = err
 
                     u[i, j] = updated
 
             # =================================================
-            # CENTER CONDITION
+            # CENTER REGULARITY CONDITION
             # =================================================
 
-            u[0, :] = np.mean(u[1, :])
+            u[0, :] = u[1, :]
 
             iterations += 1
 
