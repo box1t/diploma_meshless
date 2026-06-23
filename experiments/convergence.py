@@ -22,15 +22,15 @@ def run_convergence_experiment(
     grid_sizes = [
         10,
         20,
-        40,
-        60
+        #40,
+        #60
     ]
 
     meshless_sizes = [
         100,
         200,
-        400,
-        600
+        #400,
+        #600
     ]
 
     is_circle_task = (
